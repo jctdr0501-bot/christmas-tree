@@ -284,8 +284,9 @@
     display: flex; align-items: center; justify-content: center; gap: 6px;
   }
   #ytPlayer {
-    width: 120px; height: 68px; display: block; border: 0;
-    margin-top: -14px; /* thin strip, play/pause stays tappable in the middle */
+    width: 320px; height: 180px; display: block; border: 0;
+    transform: translateY(-14px) scale(.375);
+    transform-origin: top left;
   }
 
   #gameCtl {
@@ -373,7 +374,7 @@
 <div id="gamePanel" aria-label="遊戲面板"></div>
 <div id="countdown" aria-hidden="true"></div>
 <div id="ytWrap"><div id="ytPlayer"></div><button id="ytToggle" type="button" aria-label="播放或暫停音樂">▶ 音樂</button></div>
-<div id="version">v16 · 2026-12-15</div>
+<div id="version">v17 · 2026-12-15</div>
 
 <div id="toast" role="status"></div>
 
