@@ -311,9 +311,6 @@
 </div>
 
 <div id="dock" aria-label="互動功能">
-  <button class="dockBtn" id="quizBtn" type="button">🧠 搶答王</button>
-  <button class="dockBtn" id="todBtn" type="button">🎡 真心話大冒險</button>
-  <button class="dockBtn" id="cardsBtn" type="button">🃏 撲克比大小</button>
   <button class="dockBtn" id="starGameBtn" type="button">🏆 搶星星</button>
   <button class="dockBtn" id="giftGameBtn" type="button">🎁 接禮物比賽</button>
   <button class="dockBtn" id="showBtn" type="button">🎆 煙火秀</button>
@@ -335,7 +332,7 @@
 <div id="scoreboard" aria-label="比賽排行榜"></div>
 <div id="gamePanel" aria-label="遊戲面板"></div>
 <div id="countdown" aria-hidden="true"></div>
-<div id="version">v6 · 2026-12-15</div>
+<div id="version">v7 · 2026-12-15</div>
 
 <div id="toast" role="status"></div>
 
@@ -1039,7 +1036,21 @@
   }
 
   /* ----- jingle-bells music (synthesised, no audio file) ----- */
-  var audioCtx = null, musicOn = false, musicTimer = null;
+  var audioCtx = null, musicOn = false, musicTimer = null, masterGain = null, musicOscs = [];
+  function ensureAudio() {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return false;
+    if (!audioCtx) {
+      audioCtx = new AC();
+      var comp = audioCtx.createDynamicsCompressor();
+      comp.threshold.value = -18; comp.knee.value = 24; comp.ratio.value = 12;
+      comp.attack.value = 0.004; comp.release.value = 0.24;
+      masterGain = audioCtx.createGain(); masterGain.gain.value = 0.55;
+      masterGain.connect(comp); comp.connect(audioCtx.destination);
+    }
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    return true;
+  }
   var musicBtn = document.getElementById('musicBtn');
   var JINGLE = [ // [midi, beats]
     [64,1],[64,1],[64,2],[64,1],[64,1],[64,2],[64,1],[67,1],[60,1.5],[62,0.5],[64,4],
@@ -1049,31 +1060,31 @@
   ];
   function bellNote(midi, when, dur) {
     var freq = 440 * Math.pow(2, (midi - 69) / 12);
-    [[1, 0.16], [2.76, 0.05], [5.4, 0.018]].forEach(function (part) {
+    [[1, 0.085], [2.76, 0.026], [5.4, 0.009]].forEach(function (part) {
       var osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
       osc.type = 'sine'; osc.frequency.value = freq * part[0];
       gain.gain.setValueAtTime(0, when);
-      gain.gain.linearRampToValueAtTime(part[1], when + 0.012);
+      gain.gain.linearRampToValueAtTime(part[1], when + 0.02);
       gain.gain.exponentialRampToValueAtTime(0.0001, when + Math.max(0.5, dur * 1.6));
-      osc.connect(gain); gain.connect(audioCtx.destination);
-      osc.start(when); osc.stop(when + Math.max(0.6, dur * 1.7));
+      osc.connect(gain); gain.connect(masterGain || audioCtx.destination);
+      osc.start(when); osc.stop(when + Math.max(0.6, dur * 1.7)); musicOscs.push(osc);
     });
   }
   function playJingleLoop() {
     if (!musicOn || !audioCtx) return;
+    musicOscs = [];
     var beat = 0.34, t0 = audioCtx.currentTime + 0.06, acc = 0;
     JINGLE.forEach(function (n) { bellNote(n[0], t0 + acc * beat, n[1] * beat); acc += n[1]; });
     musicTimer = setTimeout(playJingleLoop, acc * beat * 1000 + 900);
   }
   function setMusic(on, remote) {
     if (on) {
-      var AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) { if (!remote) showToast('這台裝置不支援音樂播放', 2400); return; }
-      if (!audioCtx) audioCtx = new AC();
-      if (audioCtx.state === 'suspended') audioCtx.resume();
+      if (!ensureAudio()) { if (!remote) showToast('這台裝置不支援音樂播放', 2400); return; }
       if (!musicOn) { musicOn = true; playJingleLoop(); }
     } else {
       musicOn = false; clearTimeout(musicTimer);
+      musicOscs.forEach(function (o) { try { o.stop(); } catch (e) {} });
+      musicOscs = [];
     }
     musicBtn.classList.toggle('on', musicOn);
     musicBtn.setAttribute('aria-pressed', musicOn ? 'true' : 'false');
@@ -1677,11 +1688,11 @@
     }, 1200);
   }
 
-  document.getElementById('quizBtn').addEventListener('click', function () {
+  var _qb=document.getElementById('quizBtn'); if(_qb)_qb.addEventListener('click', function () {
     startQuiz(false, (Math.random() * 1e9) | 0);
   });
-  document.getElementById('todBtn').addEventListener('click', function () { spinTod(null); });
-  document.getElementById('cardsBtn').addEventListener('click', function () {
+  var _tb=document.getElementById('todBtn'); if(_tb)_tb.addEventListener('click', function () { spinTod(null); });
+  var _cb=document.getElementById('cardsBtn'); if(_cb)_cb.addEventListener('click', function () {
     startCards(false, (Math.random() * 1e9) | 0, allPlayerIds());
   });
 
