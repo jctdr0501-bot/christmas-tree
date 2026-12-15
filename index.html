@@ -287,7 +287,7 @@
 
 <div id="scoreboard" aria-label="比賽排行榜"></div>
 <div id="countdown" aria-hidden="true"></div>
-<div id="version">v3 · 2026-12-15</div>
+<div id="version">v4 · 2026-12-15</div>
 
 <div id="toast" role="status"></div>
 
@@ -1373,7 +1373,22 @@
   var joinedAt = Date.now();
   var roomParam = '';
   try { roomParam = new URLSearchParams(window.location.search).get('room') || ''; } catch (e) { roomParam = ''; }
-  var room = (/^[a-zA-Z0-9_-]{1,24}$/.test(roomParam) ? roomParam : 'main');
+  var room;
+  if (/^[a-zA-Z0-9_-]{4,24}$/.test(roomParam)) {
+    room = roomParam;
+  } else {
+    // private room by default: random code in the URL, share the full
+    // link to invite friends — strangers opening the bare link land in
+    // their own empty room, not yours
+    var chars = 'abcdefghjkmnpqrstuvwxyz23456789';
+    room = '';
+    for (var ri = 0; ri < 8; ri++) room += chars[(Math.random() * chars.length) | 0];
+    try {
+      var u = new URL(window.location.href);
+      u.searchParams.set('room', room);
+      window.history.replaceState(null, '', u.toString());
+    } catch (e) {}
+  }
   var TOPIC = 'muse-xmas-tree/v1/' + room;
   var roomPill = document.getElementById('roomPill');
   var roomText = document.getElementById('roomText');
@@ -1405,7 +1420,17 @@
     }
   }
   roomPill.addEventListener('click', function () {
-    showToast('房間「' + room + '」· 目前 ' + (peers.size + 1) + ' 人<span class="sub">朋友開同一個連結就進同一房間，不用登入；網址加上 ?room=代碼 可開新房間。你的代表色是右邊圓點，煙火會帶你的顏色。只同步動作指令，攝影機影像不上傳、不儲存。</span>', 6500);
+    var invite = window.location.href;
+    var done = function () {
+      showToast('🔗 邀請連結已複製<span class="sub">把連結傳給朋友，他們開了就進你的私人房間「' + room + '」，不用登入。沒拿到連結的人進不來。你的代表色是右邊圓點。</span>', 6000);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(invite).then(done, function () {
+        showToast('房間「' + room + '」<span class="sub">複製網址列的完整連結傳給朋友，就能進同一房間</span>', 6000);
+      });
+    } else {
+      showToast('房間「' + room + '」<span class="sub">複製網址列的完整連結傳給朋友，就能進同一房間</span>', 6000);
+    }
   });
 
   /* ----- shared local camera / mic (gesture + video use one stream) ----- */
