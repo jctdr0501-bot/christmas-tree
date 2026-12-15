@@ -373,8 +373,8 @@
 <div id="gameCtl"><button id="pauseBtn" type="button">⏸ 暫停</button><button id="endBtn" type="button">🏁 結束遊戲</button></div>
 <div id="gamePanel" aria-label="遊戲面板"></div>
 <div id="countdown" aria-hidden="true"></div>
-<div id="ytWrap"><div id="ytPlayer"></div><button id="ytToggle" type="button" aria-label="播放或暫停音樂">▶ 音樂</button></div>
-<div id="version">v17 · 2026-12-15</div>
+<div id="ytWrap"><div id="ytPlayer"></div></div>
+<div id="version">v18 · 2026-12-15</div>
 
 <div id="toast" role="status"></div>
 
@@ -1143,7 +1143,7 @@
   window.onYouTubeIframeAPIReady = function () {
     ytPlayer = new YT.Player('ytPlayer', {
       videoId: '_jSWdX9-3Iw',
-      playerVars: { autoplay: 0, controls: 1, loop: 1, playlist: '_jSWdX9-3Iw', playsinline: 1, rel: 0 },
+      playerVars: { autoplay: 0, controls: 1, loop: 1, playlist: '_jSWdX9-3Iw', playsinline: 1, rel: 0, enablejsapi: 1, origin: location.origin },
       events: {
         onStateChange: function (e) {
           var b = document.getElementById('ytToggle');
@@ -1180,7 +1180,8 @@
   document.getElementById('giftBtn').addEventListener('click', function () { startGiftRain(false); });
   document.getElementById('wishBtn').addEventListener('click', function () { makeWish(false); });
   musicBtn.addEventListener('click', function () { setMusic(!musicOn, false); });
-  document.getElementById('ytToggle').addEventListener('click', function () {
+  var ytToggleEl = document.getElementById('ytToggle');
+  if (ytToggleEl) ytToggleEl.addEventListener('click', function () {
     if (!ytReady) return;
     try {
       if (ytPlayer.getPlayerState() === 1) ytPlayer.pauseVideo();
