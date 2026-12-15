@@ -176,6 +176,7 @@
   }
   .reactBtn:hover { background: rgba(24, 48, 86, .75); }
   .reactBtn:active { transform: scale(1.25); }
+  body.gameOn #reactions { top: calc(196px + env(safe-area-inset-top, 0px)); }
   @media (max-width: 640px) { #reactions { left: 10px; } .reactBtn { width: 40px; height: 40px; font-size: 18px; } }
   .floatReact {
     position: fixed; bottom: 18vh; z-index: 8; pointer-events: none;
@@ -200,9 +201,9 @@
   @keyframes cdPop { 0% { transform: scale(1.7); } 100% { transform: scale(1); } }
 
   #scoreboard {
-    position: fixed; left: 50%; transform: translateX(-50%); z-index: 7;
+    position: fixed; left: 64px; z-index: 7;
     top: calc(64px + env(safe-area-inset-top, 0px));
-    display: none; align-items: center; gap: 14px; max-width: 94vw; overflow-x: auto;
+    display: none; align-items: center; gap: 14px; max-width: calc(100vw - 76px); overflow-x: auto;
     padding: 9px 18px; border-radius: 999px; white-space: nowrap; scrollbar-width: none;
     color: #eaf3ff; font-size: 14px; letter-spacing: .05em;
     background: rgba(8, 20, 42, .66); border: 1px solid rgba(255, 215, 106, .45);
@@ -290,7 +291,7 @@
   }
 
   #gameCtl {
-    position: fixed; left: 10px; top: 62px;
+    position: fixed; left: 10px; top: 140px;
     z-index: 20; display: none; gap: 8px;
   }
   #gameCtl.show { display: flex; }
@@ -374,7 +375,7 @@
 <div id="gamePanel" aria-label="遊戲面板"></div>
 <div id="countdown" aria-hidden="true"></div>
 <div id="ytWrap"><div id="ytPlayer"></div></div>
-<div id="version">v21 · 2026-12-15</div>
+<div id="version">v22 · 2026-12-15</div>
 
 <div id="toast" role="status"></div>
 
@@ -1349,7 +1350,17 @@
     list.sort(function (a, b) { return b.score - a.score; });
     return list;
   }
+  function layoutGameBar() {
+    var tiles = document.getElementById('tiles');
+    var bottom = tiles && tiles.children.length ? tiles.getBoundingClientRect().bottom : 56;
+    var top = Math.max(64, bottom + 10);
+    document.getElementById('scoreboard').style.top = top + 'px';
+    document.getElementById('gameCtl').style.top = (top - 2) + 'px';
+    if (document.body.classList.contains('gameOn')) document.getElementById('reactions').style.top = (top + 52) + 'px';
+  }
+  window.addEventListener('resize', layoutGameBar);
   function updateScoreboard() {
+    layoutGameBar();
     var sb = document.getElementById('scoreboard');
     if (!game && !sb.classList.contains('show')) return;
     var title = game
@@ -1416,6 +1427,7 @@
     }, delay);
     document.getElementById('scoreboard').classList.add('show');
     document.getElementById('gameCtl').classList.add('show');
+    document.body.classList.add('gameOn'); layoutGameBar();
     updateScoreboard();
   }
 
@@ -1426,6 +1438,7 @@
     var tied = entries.filter(function (e) { return e.score === top.score; }).length > 1;
     game = null; starTarget = null; gameGifts = []; quizState = null; cardsState = null; hidePanel();
     gamePaused = false; document.getElementById('gameCtl').classList.remove('show');
+    document.body.classList.remove('gameOn'); document.getElementById('reactions').style.top = '';
     document.getElementById('pauseBtn').textContent = '⏸';
     clearInterval(scoreboardTimer); clearGameTimers();
     updateScoreboard();
