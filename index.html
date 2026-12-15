@@ -263,7 +263,7 @@
   }
 
   #ytWrap {
-    position: fixed; left: 10px; bottom: 96px; z-index: 12;
+    position: fixed; left: 10px; bottom: 150px; z-index: 30;
     width: 120px; height: 40px;
     border-radius: 999px; overflow: hidden;
     border: 1px solid rgba(255,215,106,.5);
@@ -276,6 +276,12 @@
     z-index: 2; padding: 3px 8px; border-radius: 999px;
     font-size: 12px; color: #ffe9a3; pointer-events: none;
     background: rgba(7,18,40,.78); white-space: nowrap;
+  }
+  #ytToggle {
+    position: absolute; inset: 0; z-index: 3; cursor: pointer;
+    border: 0; background: rgba(7,18,40,.35); color: #fff;
+    font-size: 17px; font-family: inherit;
+    display: flex; align-items: center; justify-content: center; gap: 6px;
   }
   #ytPlayer {
     width: 120px; height: 68px; display: block; border: 0;
@@ -366,8 +372,8 @@
 <div id="gameCtl"><button id="pauseBtn" type="button">⏸ 暫停</button><button id="endBtn" type="button">🏁 結束遊戲</button></div>
 <div id="gamePanel" aria-label="遊戲面板"></div>
 <div id="countdown" aria-hidden="true"></div>
-<div id="ytWrap"><div id="ytPlayer"></div></div>
-<div id="version">v15 · 2026-12-15</div>
+<div id="ytWrap"><div id="ytPlayer"></div><button id="ytToggle" type="button" aria-label="播放或暫停音樂">▶ 音樂</button></div>
+<div id="version">v16 · 2026-12-15</div>
 
 <div id="toast" role="status"></div>
 
@@ -1138,6 +1144,10 @@
       videoId: '_jSWdX9-3Iw',
       playerVars: { autoplay: 0, controls: 1, loop: 1, playlist: '_jSWdX9-3Iw', playsinline: 1, rel: 0 },
       events: {
+        onStateChange: function (e) {
+          var b = document.getElementById('ytToggle');
+          if (b) b.textContent = (e.data === 1) ? '⏸ 音樂' : '▶ 音樂';
+        },
         onReady: function () {
           ytReady = true;
           try { ytPlayer.setVolume(55); } catch (e) {}
@@ -1169,6 +1179,13 @@
   document.getElementById('giftBtn').addEventListener('click', function () { startGiftRain(false); });
   document.getElementById('wishBtn').addEventListener('click', function () { makeWish(false); });
   musicBtn.addEventListener('click', function () { setMusic(!musicOn, false); });
+  document.getElementById('ytToggle').addEventListener('click', function () {
+    if (!ytReady) return;
+    try {
+      if (ytPlayer.getPlayerState() === 1) ytPlayer.pauseVideo();
+      else ytPlayer.playVideo();
+    } catch (e) {}
+  });
   document.getElementById('pauseBtn').addEventListener('click', function () { setGamePaused(!gamePaused, false); });
   document.getElementById('endBtn').addEventListener('click', function () { requestEndGame(); });
   Array.prototype.forEach.call(document.querySelectorAll('.reactBtn'), function (b) {
