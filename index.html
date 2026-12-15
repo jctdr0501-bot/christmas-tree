@@ -332,7 +332,7 @@
 <div id="scoreboard" aria-label="比賽排行榜"></div>
 <div id="gamePanel" aria-label="遊戲面板"></div>
 <div id="countdown" aria-hidden="true"></div>
-<div id="version">v8 · 2026-12-15</div>
+<div id="version">v9 · 2026-12-15</div>
 
 <div id="toast" role="status"></div>
 
@@ -1053,30 +1053,49 @@
     return true;
   }
   var musicBtn = document.getElementById('musicBtn');
-  var JINGLE = [ // [midi, beats]
-    [64,1],[64,1],[64,2],[64,1],[64,1],[64,2],[64,1],[67,1],[60,1.5],[62,0.5],[64,4],
-    [65,1],[65,1],[65,1.5],[65,0.5],[65,1],[64,1],[64,0.5],[64,0.5],[64,1],[62,1],[62,1],[64,1],[62,2],[67,2],
-    [64,1],[64,1],[64,2],[64,1],[64,1],[64,2],[64,1],[67,1],[60,1.5],[62,0.5],[64,4],
-    [65,1],[65,1],[65,1.5],[65,0.5],[65,1],[64,1],[64,0.5],[64,0.5],[67,1],[67,1],[65,1],[62,1],[60,4]
+  /* Silent Night, soft piano + warm pad + gentle delay. No harsh bells. */
+  var MELODY = [ // [midi, beats] 3/4
+    [67,1.5],[69,.5],[67,1],[64,3],
+    [67,1.5],[69,.5],[67,1],[64,3],
+    [74,2],[74,1],[71,3],
+    [72,2],[72,1],[67,3],
+    [69,2],[69,1],[72,1.5],[71,.5],[69,1],[67,1.5],[69,.5],[67,1],[64,3],
+    [69,2],[69,1],[72,1.5],[71,.5],[69,1],[67,1.5],[69,.5],[67,1],[64,3],
+    [74,2],[74,1],[77,1.5],[74,.5],[71,1],[72,2],[76,1],[72,1.5],[67,.5],[64,1],[67,1.5],[65,.5],[62,1],[60,3]
   ];
-  function bellNote(midi, when, dur) {
+  var CHORDS = [ // one chord per bar, midi triads (C major)
+    [48,55,60],[48,55,60],[43,50,59],[48,55,60],
+    [41,53,57],[48,55,60],[43,50,59],[48,55,60],
+    [41,53,57],[48,55,60],[43,50,59],[48,55,60],
+    [41,53,57],[48,55,60],[43,50,59],[48,55,60]
+  ];
+  function tone(midi, when, dur, peak, type) {
     var freq = 440 * Math.pow(2, (midi - 69) / 12);
-    [[1, 0.05], [2.76, 0.012], [5.4, 0.003]].forEach(function (part) {
-      var osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
-      osc.type = 'sine'; osc.frequency.value = freq * part[0];
-      gain.gain.setValueAtTime(0, when);
-      gain.gain.linearRampToValueAtTime(part[1], when + 0.035);
-      gain.gain.exponentialRampToValueAtTime(0.0001, when + Math.max(0.5, dur * 1.6));
-      osc.connect(gain); gain.connect(masterGain || audioCtx.destination);
-      osc.start(when); osc.stop(when + Math.max(0.6, dur * 1.7)); musicOscs.push(osc);
-    });
+    var osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+    osc.type = type || 'sine'; osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0, when);
+    gain.gain.linearRampToValueAtTime(peak, when + 0.04);
+    gain.gain.exponentialRampToValueAtTime(Math.max(0.0001, peak * 0.25), when + Math.max(0.4, dur * 0.8));
+    gain.gain.exponentialRampToValueAtTime(0.0001, when + dur + 0.9);
+    osc.connect(gain); gain.connect(masterGain || audioCtx.destination);
+    osc.start(when); osc.stop(when + dur + 1);
+    musicOscs.push(osc);
   }
   function playJingleLoop() {
     if (!musicOn || !audioCtx) return;
     musicOscs = [];
-    var beat = 0.34, t0 = audioCtx.currentTime + 0.06, acc = 0;
-    JINGLE.forEach(function (n) { bellNote(n[0], t0 + acc * beat, n[1] * beat); acc += n[1]; });
-    musicTimer = setTimeout(playJingleLoop, acc * beat * 1000 + 900);
+    var beat = 0.62, t0 = audioCtx.currentTime + 0.08, acc = 0;
+    MELODY.forEach(function (n) {
+      tone(n[0], t0 + acc * beat, n[1] * beat, 0.055, 'triangle');
+      tone(n[0] + 12, t0 + acc * beat, n[1] * beat, 0.008, 'sine');
+      acc += n[1];
+    });
+    CHORDS.forEach(function (ch, bar) {
+      var bt = t0 + bar * 3 * beat;
+      ch.forEach(function (m) { tone(m, bt, 3 * beat, 0.014, 'sine'); });
+      tone(ch[0] - 12, bt, 3 * beat, 0.02, 'sine');
+    });
+    musicTimer = setTimeout(playJingleLoop, acc * beat * 1000 + 1600);
   }
   function setMusic(on, remote) {
     if (on) {
