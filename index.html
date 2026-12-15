@@ -264,7 +264,7 @@
 
   #ytWrap {
     position: fixed; left: 10px; bottom: 34px; z-index: 9;
-    width: 176px; height: 44px;
+    width: 120px; height: 40px;
     border-radius: 999px; overflow: hidden;
     border: 1px solid rgba(255,215,106,.5);
     box-shadow: 0 8px 24px rgba(0,0,0,.55);
@@ -278,8 +278,8 @@
     background: rgba(7,18,40,.78); white-space: nowrap;
   }
   #ytPlayer {
-    width: 176px; height: 99px; display: block; border: 0;
-    margin-top: -27px; /* thin strip, play/pause stays tappable in the middle */
+    width: 120px; height: 68px; display: block; border: 0;
+    margin-top: -14px; /* thin strip, play/pause stays tappable in the middle */
   }
 
   #gameCtl {
@@ -366,8 +366,8 @@
 <div id="gameCtl"><button id="pauseBtn" type="button">⏸ 暫停</button><button id="endBtn" type="button">🏁 結束遊戲</button></div>
 <div id="gamePanel" aria-label="遊戲面板"></div>
 <div id="countdown" aria-hidden="true"></div>
-<div id="ytWrap"><div class="ytLabel">🎵</div><div id="ytPlayer"></div></div>
-<div id="version">v13 · 2026-12-15</div>
+<div id="ytWrap"><div id="ytPlayer"></div></div>
+<div id="version">v14 · 2026-12-15</div>
 
 <div id="toast" role="status"></div>
 
