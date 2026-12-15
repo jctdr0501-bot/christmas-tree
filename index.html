@@ -199,6 +199,25 @@
   #countdown.pop { animation: cdPop .78s ease-out; }
   @keyframes cdPop { 0% { transform: scale(1.7); } 100% { transform: scale(1); } }
 
+  #scoreboard {
+    position: fixed; left: 50%; transform: translateX(-50%); z-index: 7;
+    top: calc(64px + env(safe-area-inset-top, 0px));
+    display: none; align-items: center; gap: 14px; max-width: 94vw; overflow-x: auto;
+    padding: 9px 18px; border-radius: 999px; white-space: nowrap; scrollbar-width: none;
+    color: #eaf3ff; font-size: 14px; letter-spacing: .05em;
+    background: rgba(8, 20, 42, .66); border: 1px solid rgba(255, 215, 106, .45);
+    box-shadow: 0 0 22px rgba(255,190,70,.18);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  }
+  #scoreboard::-webkit-scrollbar { display: none; }
+  #scoreboard.show { display: flex; }
+  #scoreboard .sbTitle { color: #ffd76a; font-weight: 700; }
+  #scoreboard .sbItem { display: inline-flex; align-items: center; gap: 6px; }
+  #scoreboard .sbDot { width: 11px; height: 11px; border-radius: 50%; border: 1.5px solid rgba(255,255,255,.8); flex: none; }
+  #scoreboard .sbScore { font-weight: 800; font-size: 16px; }
+  #scoreboard .sbMe { color: #ffe9a3; }
+  @media (max-width: 640px) { #scoreboard { font-size: 12.5px; gap: 10px; padding: 8px 13px; top: calc(58px + env(safe-area-inset-top, 0px)); } }
+
   #version {
     position: fixed; left: 14px; z-index: 5; pointer-events: none;
     bottom: calc(8px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
@@ -248,6 +267,8 @@
 </div>
 
 <div id="dock" aria-label="互動功能">
+  <button class="dockBtn" id="starGameBtn" type="button">🏆 搶星星</button>
+  <button class="dockBtn" id="giftGameBtn" type="button">🎁 接禮物比賽</button>
   <button class="dockBtn" id="showBtn" type="button">🎆 煙火秀</button>
   <button class="dockBtn" id="countBtn" type="button">🎄 倒數點燈</button>
   <button class="dockBtn" id="snowBtn" type="button">❄️ 暴風雪</button>
@@ -264,8 +285,9 @@
   <button class="reactBtn" type="button" data-emoji="😂" aria-label="笑">😂</button>
 </div>
 
+<div id="scoreboard" aria-label="比賽排行榜"></div>
 <div id="countdown" aria-hidden="true"></div>
-<div id="version">v2 · 2026-12-15</div>
+<div id="version">v3 · 2026-12-15</div>
 
 <div id="toast" role="status"></div>
 
@@ -527,6 +549,7 @@
     var dur = performance.now() - dragStartT;
     var totalDx = e.clientX - dragStartX;
     if (dragMoved < 12 && dur < 320) {
+      if (typeof handleGameTap === 'function' && handleGameTap(e.clientX, e.clientY)) { rotVel = 0; return; }
       var now = performance.now();
       if (now - lastTapT < 340) { // double tap: explode / gather
         setMorph(morphTarget > 0.5 ? 0 : 1);
@@ -1022,6 +1045,7 @@
 
   /* ----- extra rendering: ornaments, gift rain, santa flyby ----- */
   function drawExtras(now, dt, t) {
+    if (typeof drawGame === 'function') drawGame(now, dt, t);
     // placed ornaments with a hanging string
     placedOrnaments.forEach(function (o) {
       var x = o.x * W, y = o.y * H;
@@ -1086,6 +1110,256 @@
       }
     }
   }
+
+
+  /* ================= multiplayer party games =================
+     搶星星: a golden star pops up somewhere on everyone's screen at the
+     same time — first tap wins the point (claims arbitrated by timestamp).
+     接禮物: everyone gets the identical seeded gift schedule on their own
+     screen; tap gifts to catch them (gold = 3, bomb = -2). Scores sync
+     live to the scoreboard. */
+  var game = null, myScore = 0, peerScores = {};
+  var starTarget = null, starClaims = [], starResolving = false;
+  var gameGifts = [], gameBeginAt = 0, scoreboardTimer = null, gameTimers = [];
+
+  function gTimer(fn, ms) { var id = setTimeout(fn, ms); gameTimers.push(id); return id; }
+  function clearGameTimers() { gameTimers.forEach(clearTimeout); gameTimers = []; }
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = a + 0x6D2B79F5 | 0;
+      var t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  function playerLabel(id) { return id === myId ? '你' : '玩家·' + id.slice(0, 3).toUpperCase(); }
+  function playerColor(id) {
+    if (id === myId) return myColor;
+    var peer = (typeof peers !== 'undefined' && peers) ? peers.get(id) : null;
+    return peer ? peer.color : '#4dd8ff';
+  }
+  function scoreEntries() {
+    var list = [{ id: myId, score: myScore }];
+    if (typeof peers !== 'undefined' && peers) {
+      peers.forEach(function (peer, id) { list.push({ id: id, score: peerScores[id] || 0 }); });
+    }
+    list.sort(function (a, b) { return b.score - a.score; });
+    return list;
+  }
+  function updateScoreboard() {
+    var sb = document.getElementById('scoreboard');
+    if (!game && !sb.classList.contains('show')) return;
+    var title = game
+      ? (game.kind === 'star' ? '🏆 搶星星' : '🎁 接禮物') + ' · ' + Math.max(0, Math.ceil((game.endsAt - Date.now()) / 1000)) + 's'
+      : '🏆 最終排名';
+    var html = '<span class="sbTitle">' + title + '</span>';
+    scoreEntries().forEach(function (e, idx) {
+      html += '<span class="sbItem' + (e.id === myId ? ' sbMe' : '') + '">' +
+        (idx === 0 && e.score > 0 ? '👑 ' : '') +
+        '<span class="sbDot" style="background:' + playerColor(e.id) + '"></span>' +
+        playerLabel(e.id) + ' <span class="sbScore">' + e.score + '</span></span>';
+    });
+    sb.innerHTML = html;
+    sb.classList.add('show');
+  }
+  function broadcastScore() {
+    if (typeof broadcast === 'function') broadcast({ type: 'score', score: myScore, color: myColor });
+  }
+  function addScore(n) { myScore = Math.max(0, myScore + n); broadcastScore(); updateScoreboard(); }
+
+  function startGame(kind, remote, seed, startAt) {
+    if (game) { if (!remote) showToast('比賽進行中<span class="sub">等這局結束再開新局</span>', 2200); return; }
+    myScore = 0; peerScores = {}; starTarget = null; gameGifts = [];
+    var duration = kind === 'star' ? 45000 : 30000;
+    var delay = Math.max(0, startAt - Date.now());
+    if (!remote && typeof broadcast === 'function') {
+      broadcast({ type: 'game-start', kind: kind, seed: seed, startAt: startAt });
+    }
+    broadcastScore();
+    showToast((kind === 'star' ? '🏆 搶星星比賽' : '🎁 接禮物比賽') +
+      '<span class="sub">' + (kind === 'star' ? '金色星星出現時最快點到的人得分，45 秒' : '點掉下來的禮物得分，金色 3 分、炸彈扣 2 分，30 秒') + '</span>', 3400);
+    // 3-2-1 countdown overlay synced to startAt
+    var cd = document.getElementById('countdown');
+    ['3', '2', '1'].forEach(function (txt, idx) {
+      var at = delay - (3 - idx) * 800;
+      if (at < 0) return;
+      gTimer(function () {
+        cd.textContent = txt; cd.classList.add('show');
+        cd.classList.remove('pop'); void cd.offsetWidth; cd.classList.add('pop');
+      }, at);
+    });
+    gTimer(function () {
+      cd.classList.remove('show');
+      game = { kind: kind, endsAt: Date.now() + duration, host: !remote };
+      gameBeginAt = performance.now();
+      if (kind === 'gift') {
+        var rnd = mulberry32(seed);
+        for (var j = 0; j < 44; j++) {
+          var roll = rnd();
+          gameGifts.push({
+            spawnAt: j * 640 + rnd() * 420, x: 0.08 + rnd() * 0.84,
+            vy: 0.17 + rnd() * 0.15, sway: rnd() * 6.28,
+            kind: roll < 0.12 ? 'bomb' : (roll < 0.32 ? 'gold' : 'normal'),
+            size: 34 + rnd() * 22, caught: false, ci: (rnd() * GIFT_COLORS.length) | 0
+          });
+        }
+      } else if (game.host) {
+        gTimer(spawnStar, 500);
+      }
+      updateScoreboard();
+      clearInterval(scoreboardTimer);
+      scoreboardTimer = setInterval(updateScoreboard, 250);
+      gTimer(endGame, duration);
+    }, delay);
+    document.getElementById('scoreboard').classList.add('show');
+    updateScoreboard();
+  }
+
+  function endGame() {
+    if (!game) return;
+    var entries = scoreEntries();
+    var top = entries[0];
+    var tied = entries.filter(function (e) { return e.score === top.score; }).length > 1;
+    game = null; starTarget = null; gameGifts = [];
+    clearInterval(scoreboardTimer); clearGameTimers();
+    updateScoreboard();
+    if (top.score === 0) showToast('比賽結束<span class="sub">大家都沒得分，再來一局？</span>', 4200);
+    else if (tied) showToast('🤝 平手！<span class="sub">最高分 ' + top.score + ' 分，再來一局分勝負</span>', 4200);
+    else if (top.id === myId) showToast('👑 你贏了！<span class="sub">' + top.score + ' 分，冠軍就是你</span>', 4600);
+    else showToast('🏆 ' + playerLabel(top.id) + ' 獲勝<span class="sub">' + top.score + ' 分，下局討回來</span>', 4200);
+    fireworkShow(true);
+    setTimeout(function () { document.getElementById('scoreboard').classList.remove('show'); }, 14000);
+  }
+
+  /* ----- 搶星星 ----- */
+  function spawnStar() {
+    if (!game || game.kind !== 'star' || !game.host) return;
+    var id = Math.random().toString(36).slice(2, 8);
+    starTarget = { id: id, x: 0.14 + Math.random() * 0.72, y: 0.18 + Math.random() * 0.55 };
+    starClaims = []; starResolving = false;
+    broadcast({ type: 'star-spawn', starId: id, x: starTarget.x, y: starTarget.y });
+    gTimer(function () { // unclaimed star expires, spawn the next one
+      if (game && starTarget && starTarget.id === id && !starResolving) { starTarget = null; spawnStar(); }
+    }, 2800);
+  }
+  function registerClaim(starId, claimantId, ts) {
+    if (!game || game.kind !== 'star' || !starTarget || starTarget.id !== starId) return;
+    if (!starClaims.some(function (c) { return c.id === claimantId; })) starClaims.push({ id: claimantId, ts: ts });
+    if (starResolving) return;
+    starResolving = true;
+    var target = starTarget;
+    setTimeout(function () {
+      var winner = starClaims.slice().sort(function (a, b) { return a.ts - b.ts; })[0];
+      if (starTarget === target) starTarget = null;
+      starClaims = []; starResolving = false;
+      if (winner && winner.id === myId) {
+        addScore(1);
+        firework(target.x * W, target.y * H, false, { silent: true });
+        showToast('⭐ 搶到了 +1', 1100);
+      } else if (winner) {
+        showToast('星星被 ' + playerLabel(winner.id) + ' 搶走', 1100);
+      }
+      if (game && game.host) gTimer(spawnStar, 450);
+    }, 320);
+  }
+
+  /* ----- tap handling shared by both games ----- */
+  function handleGameTap(px, py) {
+    if (!game) return false;
+    if (game.kind === 'star' && starTarget) {
+      var sx = starTarget.x * W, sy = starTarget.y * H;
+      if (Math.hypot(px - sx, py - sy) < 78) {
+        var ts = Date.now();
+        broadcast({ type: 'star-claim', starId: starTarget.id, ts: ts });
+        registerClaim(starTarget.id, myId, ts);
+        return true;
+      }
+      return false;
+    }
+    if (game.kind === 'gift') {
+      var nowMs = performance.now() - gameBeginAt;
+      var best = null, bestD = 1e9;
+      gameGifts.forEach(function (g) {
+        if (g.caught || nowMs < g.spawnAt) return;
+        var gy = (-0.06 + (nowMs - g.spawnAt) / 1000 * g.vy) * H;
+        if (gy < -40 || gy > H + 40) return;
+        var gx = g.x * W + Math.sin(g.sway + nowMs / 600) * 22;
+        var d = Math.hypot(px - gx, py - gy);
+        if (d < g.size * 0.95 + 20 && d < bestD) { best = g; bestD = d; best._gx = gx; best._gy = gy; }
+      });
+      if (best) {
+        best.caught = true;
+        if (best.kind === 'bomb') {
+          addScore(-2);
+          firework(best._gx, best._gy, false, { silent: true, color: '#ff3355' });
+          showToast('💣 炸彈！-2 分', 1300);
+        } else {
+          addScore(best.kind === 'gold' ? 3 : 1);
+          firework(best._gx, best._gy, best.kind === 'gold', { silent: true });
+          if (best.kind === 'gold') showToast('✨ 金色禮物 +3', 1300);
+        }
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /* ----- game rendering (called from drawExtras) ----- */
+  function drawGame(now, dt, t) {
+    if (!game) return;
+    if (game.kind === 'star' && starTarget) {
+      var sx = starTarget.x * W, sy = starTarget.y * H;
+      var pulse = 1 + Math.sin(t * 7) * 0.16;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255,215,106,' + (0.55 + Math.sin(t * 7) * 0.3) + ')';
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(sx, sy, 52 * pulse, 0, 6.29); ctx.stroke();
+      ctx.restore();
+      drawStar(sx, sy, 36 * pulse, Math.sin(t * 3) * 0.3, 1, t);
+    }
+    if (game.kind === 'gift') {
+      var nowMs = performance.now() - gameBeginAt;
+      gameGifts.forEach(function (g) {
+        if (g.caught || nowMs < g.spawnAt) return;
+        var gy = (-0.06 + (nowMs - g.spawnAt) / 1000 * g.vy) * H;
+        if (gy > H + 50) return;
+        var gx = g.x * W + Math.sin(g.sway + nowMs / 600) * 22;
+        var s = g.size;
+        if (g.kind === 'bomb') {
+          ctx.save();
+          ctx.font = Math.round(s * 1.15) + 'px serif';
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillText('💣', gx, gy);
+          ctx.restore();
+          return;
+        }
+        var cols = g.kind === 'gold' ? ['#c98a1b', '#fff3c4'] : GIFT_COLORS[g.ci];
+        ctx.save(); ctx.translate(gx, gy); ctx.rotate(Math.sin(g.sway + nowMs / 500) * 0.28);
+        if (g.kind === 'gold') {
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.globalAlpha = 0.8;
+          ctx.drawImage(goldSprite, -s * 1.15, -s * 1.15, s * 2.3, s * 2.3);
+          ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+        }
+        ctx.fillStyle = cols[0]; roundRect(-s / 2, -s * 0.4, s, s * 0.8, 4); ctx.fill();
+        ctx.fillStyle = cols[1];
+        ctx.fillRect(-s * 0.1, -s * 0.4, s * 0.2, s * 0.8);
+        ctx.fillRect(-s / 2, -s * 0.1, s, s * 0.2);
+        ctx.beginPath();
+        ctx.ellipse(-s * 0.17, -s * 0.5, s * 0.18, s * 0.11, -0.5, 0, 6.29);
+        ctx.ellipse(s * 0.17, -s * 0.5, s * 0.18, s * 0.11, 0.5, 0, 6.29);
+        ctx.fill();
+        ctx.restore();
+      });
+    }
+  }
+
+  document.getElementById('starGameBtn').addEventListener('click', function () {
+    startGame('star', false, (Math.random() * 1e9) | 0, Date.now() + 3200);
+  });
+  document.getElementById('giftGameBtn').addEventListener('click', function () {
+    startGame('gift', false, (Math.random() * 1e9) | 0, Date.now() + 3200);
+  });
 
   /* ================= multiplayer sync + WebRTC video =================
      Only small action commands (firework / rotate / theme / morph) and
@@ -1355,7 +1629,7 @@
       el.querySelector('.ball').style.background = msg.color || '#4dd8ff';
       el.classList.toggle('micOn', !!msg.mic);
       if (!msg.cam) el.classList.remove('hasVideo');
-      refreshTileVisibility(); updateRoomPill();
+      refreshTileVisibility(); updateRoomPill(); updateScoreboard();
       if (isNew) {
         sendPresence();
         if (videoAllowed(msg.id)) ensurePC(msg.id);
@@ -1392,6 +1666,17 @@
       if (['❤️', '🎄', '⭐', '👏', '😂'].indexOf(msg.emoji) >= 0) sendReaction(msg.emoji, true);
     } else if (msg.type === 'ornament') {
       placeOrnament(clamp(msg.x, 0, 1), clamp(msg.y, 0, 1), true, msg.color);
+    } else if (msg.type === 'game-start') {
+      startGame(msg.kind === 'gift' ? 'gift' : 'star', true, msg.seed | 0, msg.startAt || (Date.now() + 3200));
+    } else if (msg.type === 'score') {
+      peerScores[msg.id] = msg.score | 0; updateScoreboard();
+    } else if (msg.type === 'star-spawn') {
+      if (game && game.kind === 'star') {
+        starTarget = { id: msg.starId, x: clamp(msg.x, 0, 1), y: clamp(msg.y, 0, 1) };
+        starClaims = []; starResolving = false;
+      }
+    } else if (msg.type === 'star-claim') {
+      registerClaim(msg.starId, msg.id, msg.ts || Date.now());
     } else if (msg.type === 'music') {
       if (msg.on && !audioCtx) showToast('朋友開啟了音樂 🎵<span class="sub">點下方「音樂」一起聽</span>', 3200);
       else setMusic(!!msg.on, true);
