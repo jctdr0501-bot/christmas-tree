@@ -218,6 +218,50 @@
   #scoreboard .sbMe { color: #ffe9a3; }
   @media (max-width: 640px) { #scoreboard { font-size: 12.5px; gap: 10px; padding: 8px 13px; top: calc(58px + env(safe-area-inset-top, 0px)); } }
 
+  #gamePanel {
+    position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(.96);
+    z-index: 10; width: min(92vw, 520px); max-height: 82vh; overflow-y: auto;
+    padding: 22px 22px 18px; border-radius: 22px; text-align: center;
+    color: #eef5ff; background: rgba(7, 18, 40, .88);
+    border: 1px solid rgba(255, 215, 106, .5);
+    box-shadow: 0 18px 60px rgba(0,0,0,.65), 0 0 34px rgba(255,190,70,.16);
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    opacity: 0; pointer-events: none; transition: opacity .3s ease, transform .3s ease;
+  }
+  #gamePanel.show { opacity: 1; pointer-events: auto; transform: translate(-50%, -50%) scale(1); }
+  #gamePanel .gpTitle { font-size: 15px; letter-spacing: .14em; color: #ffd76a; margin-bottom: 10px; }
+  #gamePanel .gpBody { font-size: 21px; line-height: 1.55; font-weight: 700; margin-bottom: 16px; }
+  #gamePanel .gpSub { font-size: 13.5px; color: rgba(205,226,255,.85); line-height: 1.6; margin-bottom: 14px; }
+  #gamePanel .gpOpts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  #gamePanel .gpBtn {
+    min-height: 52px; padding: 12px 10px; border-radius: 14px; cursor: pointer;
+    color: #eaf3ff; font-size: 16px; font-family: inherit; line-height: 1.35;
+    background: rgba(24, 48, 86, .75); border: 1px solid rgba(170,205,255,.4);
+    transition: background .2s, transform .12s, opacity .2s;
+  }
+  #gamePanel .gpBtn:hover { background: rgba(36, 68, 118, .9); }
+  #gamePanel .gpBtn:active { transform: scale(.96); }
+  #gamePanel .gpBtn:disabled { opacity: .38; cursor: default; }
+  #gamePanel .gpBtn.right { background: rgba(18, 92, 58, .9); border-color: #5dffab; }
+  #gamePanel .gpBtn.wrong { background: rgba(110, 30, 44, .9); border-color: #ff6a7a; }
+  #gamePanel .gpCards { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-bottom: 8px; }
+  #gamePanel .gpCard {
+    width: 76px; padding: 12px 4px 10px; border-radius: 12px;
+    background: linear-gradient(160deg, #ffffff, #dfe9f7); color: #16233c;
+    box-shadow: 0 8px 22px rgba(0,0,0,.45);
+  }
+  #gamePanel .gpCard.red { color: #c81f3c; }
+  #gamePanel .gpCard .rank { font-size: 30px; font-weight: 800; line-height: 1.1; }
+  #gamePanel .gpCard .suit { font-size: 22px; line-height: 1.1; }
+  #gamePanel .gpCard .who { font-size: 11.5px; margin-top: 6px; color: #43536e; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #gamePanel .gpCard.win { outline: 3px solid #ffd76a; box-shadow: 0 0 26px rgba(255,200,80,.75); }
+  #gamePanel .gpCard.back { background: repeating-linear-gradient(45deg, #8a1f34 0 8px, #6e1628 8px 16px); color: #ffd76a; }
+  #gamePanel .gpClose {
+    margin-top: 14px; padding: 8px 18px; border-radius: 999px; cursor: pointer;
+    color: rgba(220,235,255,.85); font-size: 13px; font-family: inherit;
+    background: transparent; border: 1px solid rgba(170,205,255,.35);
+  }
+
   #version {
     position: fixed; left: 14px; z-index: 5; pointer-events: none;
     bottom: calc(8px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
@@ -267,6 +311,9 @@
 </div>
 
 <div id="dock" aria-label="互動功能">
+  <button class="dockBtn" id="quizBtn" type="button">🧠 搶答王</button>
+  <button class="dockBtn" id="todBtn" type="button">🎡 真心話大冒險</button>
+  <button class="dockBtn" id="cardsBtn" type="button">🃏 撲克比大小</button>
   <button class="dockBtn" id="starGameBtn" type="button">🏆 搶星星</button>
   <button class="dockBtn" id="giftGameBtn" type="button">🎁 接禮物比賽</button>
   <button class="dockBtn" id="showBtn" type="button">🎆 煙火秀</button>
@@ -286,8 +333,9 @@
 </div>
 
 <div id="scoreboard" aria-label="比賽排行榜"></div>
+<div id="gamePanel" aria-label="遊戲面板"></div>
 <div id="countdown" aria-hidden="true"></div>
-<div id="version">v5 · 2026-12-15</div>
+<div id="version">v6 · 2026-12-15</div>
 
 <div id="toast" role="status"></div>
 
@@ -1150,7 +1198,7 @@
     var sb = document.getElementById('scoreboard');
     if (!game && !sb.classList.contains('show')) return;
     var title = game
-      ? (game.kind === 'star' ? '🏆 搶星星' : '🎁 接禮物') + ' · ' + Math.max(0, Math.ceil((game.endsAt - Date.now()) / 1000)) + 's'
+      ? ({ star: '🏆 搶星星', gift: '🎁 接禮物', quiz: '🧠 搶答王', cards: '🃏 撲克比大小' }[game.kind] || '🏆 比賽') + ' · ' + Math.max(0, Math.ceil((game.endsAt - Date.now()) / 1000)) + 's'
       : '🏆 最終排名';
     var html = '<span class="sbTitle">' + title + '</span>';
     scoreEntries().forEach(function (e, idx) {
@@ -1220,7 +1268,7 @@
     var entries = scoreEntries();
     var top = entries[0];
     var tied = entries.filter(function (e) { return e.score === top.score; }).length > 1;
-    game = null; starTarget = null; gameGifts = [];
+    game = null; starTarget = null; gameGifts = []; quizState = null; cardsState = null; hidePanel();
     clearInterval(scoreboardTimer); clearGameTimers();
     updateScoreboard();
     if (top.score === 0) showToast('比賽結束<span class="sub">大家都沒得分，再來一局？</span>', 4200);
@@ -1359,6 +1407,282 @@
   });
   document.getElementById('giftGameBtn').addEventListener('click', function () {
     startGame('gift', false, (Math.random() * 1e9) | 0, Date.now() + 3200);
+  });
+
+
+  /* ================= adult party games =================
+     搶答王: host broadcasts questions, fastest correct answer scores.
+     真心話大冒險: wheel picks a player + a prompt card.
+     撲克比大小: seeded cards, everyone reveals together, highest wins. */
+  var panel = document.getElementById('gamePanel');
+  function showPanel(html) { panel.innerHTML = html; panel.classList.add('show'); }
+  function hidePanel() { panel.classList.remove('show'); }
+  function escHtml(t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+  function allPlayerIds() {
+    var ids = [myId];
+    if (typeof peers !== 'undefined' && peers) peers.forEach(function (peer, id) { ids.push(id); });
+    return ids;
+  }
+  function hashStr(str) {
+    var h = 2166136261;
+    for (var j = 0; j < str.length; j++) { h ^= str.charCodeAt(j); h = Math.imul(h, 16777619); }
+    return (h >>> 0);
+  }
+
+  /* ----- 搶答王 ----- */
+  var QUIZ = [
+    ['台灣最高的山是哪一座？', ['玉山', '雪山', '合歡山', '阿里山'], 0],
+    ['聖誕老人住在哪裡的傳說最廣為人知？', ['北極', '南極', '冰島', '格陵蘭'], 0],
+    ['一打啤酒有幾瓶？', ['12瓶', '10瓶', '6瓶', '24瓶'], 0],
+    ['特斯拉 Model 3 的電池主要裝在哪裡？', ['車底', '後車廂', '引擎室', '車頂'], 0],
+    ['哪一個國家的人均啤酒消費量長期世界第一？', ['捷克', '德國', '愛爾蘭', '美國'], 0],
+    ['「乾杯」在日文怎麼說？', ['Kanpai', 'Arigato', 'Sayonara', 'Konnichiwa'], 0],
+    ['撲克牌一副（不含鬼牌）有幾張？', ['52張', '54張', '48張', '56張'], 0],
+    ['台灣夜市常見的「大腸包小腸」，大腸指的是？', ['糯米腸', '豬大腸', '香腸', '米血'], 0],
+    ['哪種酒是用龍舌蘭釀的？', ['Tequila', 'Vodka', 'Gin', 'Rum'], 0],
+    ['聖誕樹頂上傳統放什麼？', ['星星', '月亮', '雪人', '鈴鐺'], 0],
+    ['麻將一副牌（台灣16張玩法）共有幾張？', ['144張', '136張', '152張', '128張'], 0],
+    ['哪個城市被稱為「賭城」？', ['拉斯維加斯', '澳門', '蒙地卡羅', '大西洋城'], 0],
+    ['葡萄酒的「單寧」主要來自哪裡？', ['葡萄皮與籽', '橡木桶', '酵母', '糖'], 0],
+    ['台灣的國道一號最北端在哪個城市？', ['基隆', '台北', '新北', '桃園'], 0],
+    ['KTV 點歌時「切歌」的英文是？', ['Skip', 'Cut', 'Next song please', 'Change'], 0],
+    ['哪一年人類第一次登陸月球？', ['1969', '1959', '1979', '1989'], 0],
+    ['日本清酒的原料是？', ['米', '麥', '葡萄', '馬鈴薯'], 0],
+    ['台灣手搖飲「珍珠」是用什麼做的？', ['樹薯粉', '米粉', '麵粉', '玉米粉'], 0],
+    ['哪個樂團唱了《Last Christmas》？', ['Wham!', 'ABBA', 'Queen', 'The Beatles'], 0],
+    ['打保齡球全倒英文叫？', ['Strike', 'Spare', 'Home run', 'Touchdown'], 0],
+    ['威士忌加冰塊，冰塊融化會讓酒？', ['變淡但香氣更開', '變濃', '變甜', '沒影響'], 0],
+    ['台灣人說的「尾牙」通常在農曆哪一天？', ['十二月十六', '正月初二', '八月十五', '五月初五'], 0],
+    ['哪種咖啡最濃烈、小杯飲用？', ['Espresso', 'Latte', 'Americano', 'Cappuccino'], 0],
+    ['聖誕節交換禮物源自哪個節日傳統？', ['聖尼古拉斯節', '感恩節', '復活節', '萬聖節'], 0]
+  ];
+  var quizState = null; // {host, round, qi, claims, resolving, answered}
+  function quizOptions(qi) {
+    var q = QUIZ[qi];
+    var opts = q[1].map(function (t, idx) { return { t: t, right: idx === q[2] }; });
+    var rnd = mulberry32(qi * 7919 + 13);
+    for (var j = opts.length - 1; j > 0; j--) {
+      var k = (rnd() * (j + 1)) | 0, tmp = opts[j]; opts[j] = opts[k]; opts[k] = tmp;
+    }
+    return opts;
+  }
+  function startQuiz(remote, seed) {
+    if (game) { if (!remote) showToast('比賽進行中<span class="sub">等這局結束再開新局</span>', 2200); return; }
+    myScore = 0; peerScores = {};
+    game = { kind: 'quiz', endsAt: Date.now() + 8 * 9500, host: !remote };
+    quizState = { host: !remote, round: 0, seed: seed, used: {} };
+    if (!remote) broadcast({ type: 'quiz-start', seed: seed });
+    broadcastScore(); updateScoreboard();
+    document.getElementById('scoreboard').classList.add('show');
+    clearInterval(scoreboardTimer);
+    scoreboardTimer = setInterval(updateScoreboard, 250);
+    showToast('🧠 搶答王<span class="sub">8 題，最快答對得 3 分，答錯不能再答這題</span>', 3000);
+    if (!remote) gTimer(quizNextRound, 2600);
+  }
+  function quizNextRound() {
+    if (!game || game.kind !== 'quiz' || !quizState || !quizState.host) return;
+    if (quizState.round >= 8) {
+      broadcast({ type: 'quiz-end' });
+      hidePanel(); endGame();
+      return;
+    }
+    var rnd = mulberry32(quizState.seed + quizState.round * 131);
+    var qi = (rnd() * QUIZ.length) | 0;
+    while (quizState.used[qi]) qi = (qi + 1) % QUIZ.length;
+    quizState.used[qi] = true;
+    quizState.round++;
+    broadcast({ type: 'quiz-q', round: quizState.round, qi: qi });
+    showQuizQuestion(quizState.round, qi);
+    gTimer(function () { // nobody answered in time
+      if (game && game.kind === 'quiz' && quizState && quizState.qi === qi && !quizState.resolved) {
+        quizState.resolved = true;
+        markQuizAnswer();
+        showToast('時間到！<span class="sub">正確答案：' + QUIZ[qi][1][QUIZ[qi][2]] + '</span>', 2400);
+        gTimer(quizNextRound, 2600);
+      }
+    }, 8000);
+  }
+  function showQuizQuestion(round, qi) {
+    if (!quizState) quizState = { host: false };
+    quizState.qi = qi; quizState.round = round;
+    quizState.claims = []; quizState.resolving = false; quizState.resolved = false; quizState.answered = false;
+    var opts = quizOptions(qi);
+    var html = '<div class="gpTitle">🧠 搶答王 · 第 ' + round + ' / 8 題</div>' +
+      '<div class="gpBody">' + escHtml(QUIZ[qi][0]) + '</div><div class="gpOpts">';
+    opts.forEach(function (o, idx) {
+      html += '<button class="gpBtn" type="button" data-idx="' + idx + '">' + escHtml(o.t) + '</button>';
+    });
+    html += '</div>';
+    showPanel(html);
+    Array.prototype.forEach.call(panel.querySelectorAll('.gpBtn'), function (b) {
+      b.addEventListener('click', function () {
+        if (!quizState || quizState.answered || quizState.resolved) return;
+        var o = opts[Number(b.getAttribute('data-idx'))];
+        if (o.right) {
+          quizState.answered = true;
+          b.classList.add('right');
+          var ts = Date.now();
+          broadcast({ type: 'quiz-claim', round: round, ts: ts });
+          registerQuizClaim(round, myId, ts);
+        } else {
+          quizState.answered = true;
+          b.classList.add('wrong'); b.disabled = true;
+          showToast('答錯了，這題不能再答', 1600);
+        }
+      });
+    });
+  }
+  function markQuizAnswer() {
+    var opts = quizOptions(quizState.qi);
+    Array.prototype.forEach.call(panel.querySelectorAll('.gpBtn'), function (b) {
+      var o = opts[Number(b.getAttribute('data-idx'))];
+      if (o && o.right) b.classList.add('right');
+      b.disabled = true;
+    });
+  }
+  function registerQuizClaim(round, claimantId, ts) {
+    if (!game || game.kind !== 'quiz' || !quizState || quizState.round !== round || quizState.resolved) return;
+    if (!quizState.claims.some(function (c) { return c.id === claimantId; })) quizState.claims.push({ id: claimantId, ts: ts });
+    if (quizState.resolving) return;
+    quizState.resolving = true;
+    setTimeout(function () {
+      if (!quizState || quizState.round !== round) return;
+      quizState.resolved = true;
+      var winner = quizState.claims.slice().sort(function (a, b) { return a.ts - b.ts; })[0];
+      markQuizAnswer();
+      if (winner && winner.id === myId) { addScore(3); showToast('🧠 搶答成功 +3', 1800); firework(W / 2, H * 0.3, true, { silent: true }); }
+      else if (winner) showToast(playerLabel(winner.id) + ' 搶答成功', 1800);
+      if (quizState.host) gTimer(quizNextRound, 2600);
+    }, 380);
+  }
+
+  /* ----- 真心話大冒險 ----- */
+  var TRUTHS = [
+    '說出你手機相簿最近一張照片的故事',
+    '你做過最尷尬的一件事是什麼？',
+    '在場的人裡，你最羨慕誰的哪一點？',
+    '你上一次心動是什麼時候、因為什麼？',
+    '你手機裡最不想被別人看到的 App 是哪個？為什麼？',
+    '說一個你從沒跟家人說過的小秘密',
+    '你人生中花過最冤枉的一筆錢是什麼？',
+    '如果明天不用上班，你最想做什麼？',
+    '你曾經偷偷查過誰的社群帳號？',
+    '你覺得自己最性感的時刻是什麼時候？',
+    '說出你喝醉後做過最誇張的事',
+    '你暗戀過最久的人是誰？現在還有聯絡嗎？'
+  ];
+  var DARES = [
+    '模仿在場任何一個人說話 30 秒',
+    '用台語自我介紹 1 分鐘',
+    '做 15 下深蹲，大家幫你數',
+    '對鏡頭比出你最帥／最美的 pose，維持 10 秒',
+    '唱一段你最拿手的歌副歌',
+    '用屁股在空中寫你的名字',
+    '學貓叫並跟大家打招呼',
+    '把外套反穿到下一輪結束',
+    '用新聞主播的語氣播報今天的天氣',
+    '跟左邊的人深情對視 20 秒不准笑',
+    '跳一段你自創的舞 20 秒',
+    '用英文介紹你今天吃了什麼'
+  ];
+  function spinTod(targetId) {
+    var ids = allPlayerIds();
+    var target = targetId || ids[(Math.random() * ids.length) | 0];
+    var kind = Math.random() < 0.5 ? 'truth' : 'dare';
+    var list = kind === 'truth' ? TRUTHS : DARES;
+    var idx = (Math.random() * list.length) | 0;
+    broadcast({ type: 'tod', target: target, kind: kind, idx: idx });
+    showTod(target, kind, idx);
+  }
+  function showTod(target, kind, idx) {
+    var list = kind === 'truth' ? TRUTHS : DARES;
+    var mine = target === myId;
+    var html = '<div class="gpTitle">🎡 真心話大冒險 · ' + (kind === 'truth' ? '真心話' : '大冒險') + '</div>' +
+      '<div class="gpBody">' + (mine ? '🎯 輪到你了！' : '🎯 輪到 ' + escHtml(playerLabel(target)) + '！') + '</div>' +
+      '<div class="gpSub" style="font-size:18px;color:#ffe9a3">' + escHtml(list[idx]) + '</div>';
+    if (mine) {
+      html += '<div class="gpOpts">' +
+        '<button class="gpBtn" id="todDone" type="button">✅ 完成了</button>' +
+        '<button class="gpBtn" id="todReroll" type="button">🔄 換一題（罰：做 10 下深蹲）</button></div>';
+    } else {
+      html += '<div class="gpSub">等 ' + escHtml(playerLabel(target)) + ' 完成…大家盯著他 👀</div>';
+    }
+    html += '<button class="gpClose" id="todClose" type="button">結束遊戲</button>';
+    showPanel(html);
+    var done = document.getElementById('todDone');
+    if (done) done.addEventListener('click', function () {
+      broadcast({ type: 'tod-done' });
+      hidePanel(); fireworkShow(true);
+      showToast('🎉 完成挑戰！<span class="sub">再按一次轉盤換下一個人</span>', 2600);
+    });
+    var reroll = document.getElementById('todReroll');
+    if (reroll) reroll.addEventListener('click', function () { spinTod(myId); });
+    document.getElementById('todClose').addEventListener('click', function () {
+      broadcast({ type: 'tod-done' }); hidePanel();
+    });
+  }
+
+  /* ----- 撲克比大小 ----- */
+  var SUITS = ['♠', '♥', '♦', '♣'];
+  var RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
+  var cardsState = null;
+  function cardFor(seed, round, id) {
+    var h = hashStr(seed + ':' + round + ':' + id);
+    return { rank: (h % 13) + 1, suit: (h >> 4) % 4 }; // A=1 ... K=13, A 最大另外處理
+  }
+  function cardPower(c) { return c.rank === 1 ? 14 : c.rank; }
+  function startCards(remote, seed, players) {
+    if (game) { if (!remote) showToast('比賽進行中<span class="sub">等這局結束再開新局</span>', 2200); return; }
+    myScore = 0; peerScores = {};
+    game = { kind: 'cards', endsAt: Date.now() + 10 * 4200, host: !remote };
+    cardsState = { seed: seed, players: players, round: 0 };
+    if (!remote) broadcast({ type: 'cards-start', seed: seed, players: players });
+    broadcastScore(); updateScoreboard();
+    document.getElementById('scoreboard').classList.add('show');
+    clearInterval(scoreboardTimer);
+    scoreboardTimer = setInterval(updateScoreboard, 250);
+    showToast('🃏 撲克比大小<span class="sub">10 回合，每回合同時翻牌，最大的人得 1 分（A 最大）</span>', 3000);
+    gTimer(cardsRound, 2400);
+  }
+  function cardsRound() {
+    if (!game || game.kind !== 'cards' || !cardsState) return;
+    cardsState.round++;
+    if (cardsState.round > 10) { hidePanel(); endGame(); return; }
+    var round = cardsState.round;
+    var cards = cardsState.players.map(function (id) { return { id: id, card: cardFor(cardsState.seed, round, id) }; });
+    var render = function (revealed) {
+      var best = Math.max.apply(null, cards.map(function (c) { return cardPower(c.card); }));
+      var html = '<div class="gpTitle">🃏 撲克比大小 · 第 ' + round + ' / 10 回合</div><div class="gpCards">';
+      cards.forEach(function (c) {
+        if (!revealed) {
+          html += '<div class="gpCard back"><div class="rank">🎄</div><div class="who">' + escHtml(playerLabel(c.id)) + '</div></div>';
+        } else {
+          var win = cardPower(c.card) === best;
+          html += '<div class="gpCard' + (c.card.suit === 1 || c.card.suit === 2 ? ' red' : '') + (win ? ' win' : '') + '">' +
+            '<div class="rank">' + RANKS[c.card.rank - 1] + '</div><div class="suit">' + SUITS[c.card.suit] + '</div>' +
+            '<div class="who">' + (win ? '👑 ' : '') + escHtml(playerLabel(c.id)) + '</div></div>';
+        }
+      });
+      html += '</div><div class="gpSub">' + (revealed ? '' : '翻牌中…') + '</div>';
+      showPanel(html);
+      return best;
+    };
+    render(false);
+    gTimer(function () {
+      if (!game || game.kind !== 'cards') return;
+      var best = render(true);
+      var mine = cards.filter(function (c) { return c.id === myId; })[0];
+      if (mine && cardPower(mine.card) === best) { addScore(1); showToast('🃏 這回合你最大 +1', 1500); }
+      gTimer(cardsRound, 3000);
+    }, 1200);
+  }
+
+  document.getElementById('quizBtn').addEventListener('click', function () {
+    startQuiz(false, (Math.random() * 1e9) | 0);
+  });
+  document.getElementById('todBtn').addEventListener('click', function () { spinTod(null); });
+  document.getElementById('cardsBtn').addEventListener('click', function () {
+    startCards(false, (Math.random() * 1e9) | 0, allPlayerIds());
   });
 
   /* ================= multiplayer sync + WebRTC video =================
@@ -1702,6 +2026,20 @@
       }
     } else if (msg.type === 'star-claim') {
       registerClaim(msg.starId, msg.id, msg.ts || Date.now());
+    } else if (msg.type === 'quiz-start') {
+      startQuiz(true, msg.seed | 0);
+    } else if (msg.type === 'quiz-q') {
+      if (game && game.kind === 'quiz') showQuizQuestion(msg.round, msg.qi);
+    } else if (msg.type === 'quiz-claim') {
+      registerQuizClaim(msg.round, msg.id, msg.ts || Date.now());
+    } else if (msg.type === 'quiz-end') {
+      hidePanel(); if (game && game.kind === 'quiz') endGame();
+    } else if (msg.type === 'tod') {
+      showTod(msg.target, msg.kind === 'dare' ? 'dare' : 'truth', msg.idx | 0);
+    } else if (msg.type === 'tod-done') {
+      hidePanel();
+    } else if (msg.type === 'cards-start') {
+      startCards(true, msg.seed | 0, Array.isArray(msg.players) ? msg.players.slice(0, 8) : [msg.id]);
     } else if (msg.type === 'music') {
       if (msg.on && !audioCtx) showToast('朋友開啟了音樂 🎵<span class="sub">點下方「音樂」一起聽</span>', 3200);
       else setMusic(!!msg.on, true);
