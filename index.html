@@ -262,6 +262,20 @@
     background: transparent; border: 1px solid rgba(170,205,255,.35);
   }
 
+  #ytWrap {
+    position: fixed; left: 14px; bottom: 92px; z-index: 9;
+    width: min(240px, 52vw); border-radius: 14px; overflow: hidden;
+    border: 1px solid rgba(255,215,106,.45);
+    box-shadow: 0 12px 36px rgba(0,0,0,.6);
+    background: #000; display: none;
+  }
+  #ytWrap.show { display: block; }
+  #ytWrap .ytLabel {
+    padding: 6px 10px; font-size: 12px; color: #ffe9a3;
+    background: rgba(7,18,40,.92); letter-spacing: .04em;
+  }
+  #ytPlayer { width: 100%; aspect-ratio: 16 / 9; display: block; border: 0; }
+
   #version {
     position: fixed; left: 14px; z-index: 5; pointer-events: none;
     bottom: calc(8px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
@@ -332,7 +346,8 @@
 <div id="scoreboard" aria-label="比賽排行榜"></div>
 <div id="gamePanel" aria-label="遊戲面板"></div>
 <div id="countdown" aria-hidden="true"></div>
-<div id="version">v9 · 2026-12-15</div>
+<div id="ytWrap"><div class="ytLabel">🎵 聖誕音樂 · YouTube</div><div id="ytPlayer"></div></div>
+<div id="version">v10 · 2026-12-15</div>
 
 <div id="toast" role="status"></div>
 
@@ -1097,15 +1112,31 @@
     });
     musicTimer = setTimeout(playJingleLoop, acc * beat * 1000 + 1600);
   }
+  var ytPlayer = null, ytReady = false, ytPending = null;
+  window.onYouTubeIframeAPIReady = function () {
+    ytPlayer = new YT.Player('ytPlayer', {
+      videoId: '_jSWdX9-3Iw',
+      playerVars: { autoplay: 0, controls: 1, loop: 1, playlist: '_jSWdX9-3Iw', playsinline: 1, rel: 0 },
+      events: {
+        onReady: function () {
+          ytReady = true;
+          try { ytPlayer.setVolume(55); } catch (e) {}
+          if (ytPending !== null) { var p = ytPending; ytPending = null; setMusic(p, true); }
+        }
+      }
+    });
+  };
+  (function loadYT() {
+    var tag = document.createElement('script');
+    tag.src = 'https://www.youtube.com/iframe_api';
+    document.head.appendChild(tag);
+  })();
   function setMusic(on, remote) {
-    if (on) {
-      if (!ensureAudio()) { if (!remote) showToast('這台裝置不支援音樂播放', 2400); return; }
-      if (!musicOn) { musicOn = true; playJingleLoop(); }
-    } else {
-      musicOn = false; clearTimeout(musicTimer);
-      musicOscs.forEach(function (o) { try { o.stop(); } catch (e) {} });
-      musicOscs = [];
-    }
+    musicOn = !!on;
+    document.getElementById('ytWrap').classList.toggle('show', musicOn);
+    if (!ytReady) { ytPending = musicOn; }
+    else if (musicOn) { try { ytPlayer.playVideo(); } catch (e) {} }
+    else { try { ytPlayer.pauseVideo(); } catch (e) {} }
     musicBtn.classList.toggle('on', musicOn);
     musicBtn.setAttribute('aria-pressed', musicOn ? 'true' : 'false');
     musicBtn.textContent = musicOn ? '🎵 音樂中' : '🎵 音樂';
