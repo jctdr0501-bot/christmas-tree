@@ -263,18 +263,25 @@
   }
 
   #ytWrap {
-    position: fixed; left: 14px; bottom: 92px; z-index: 9;
-    width: min(240px, 52vw); border-radius: 14px; overflow: hidden;
-    border: 1px solid rgba(255,215,106,.45);
-    box-shadow: 0 12px 36px rgba(0,0,0,.6);
+    position: fixed; left: 50%; transform: translateX(-50%);
+    bottom: 86px; z-index: 9;
+    width: min(360px, 88vw); height: 54px;
+    border-radius: 999px; overflow: hidden;
+    border: 1px solid rgba(255,215,106,.5);
+    box-shadow: 0 10px 30px rgba(0,0,0,.55);
     background: #000; display: none;
   }
   #ytWrap.show { display: block; }
   #ytWrap .ytLabel {
-    padding: 6px 10px; font-size: 12px; color: #ffe9a3;
-    background: rgba(7,18,40,.92); letter-spacing: .04em;
+    position: absolute; left: 14px; top: 50%; transform: translateY(-50%);
+    z-index: 2; padding: 4px 10px; border-radius: 999px;
+    font-size: 12px; color: #ffe9a3; pointer-events: none;
+    background: rgba(7,18,40,.78); letter-spacing: .04em; white-space: nowrap;
   }
-  #ytPlayer { width: 100%; aspect-ratio: 16 / 9; display: block; border: 0; }
+  #ytPlayer {
+    width: 100%; height: 203px; display: block; border: 0;
+    margin-top: -74px; /* crop video to a thin strip, controls stay centered */
+  }
 
   #version {
     position: fixed; left: 14px; z-index: 5; pointer-events: none;
@@ -347,7 +354,7 @@
 <div id="gamePanel" aria-label="遊戲面板"></div>
 <div id="countdown" aria-hidden="true"></div>
 <div id="ytWrap"><div class="ytLabel">🎵 聖誕音樂 · YouTube</div><div id="ytPlayer"></div></div>
-<div id="version">v10 · 2026-12-15</div>
+<div id="version">v11 · 2026-12-15</div>
 
 <div id="toast" role="status"></div>
 
