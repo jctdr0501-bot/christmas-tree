@@ -283,6 +283,19 @@
     margin-top: -74px; /* crop video to a thin strip, controls stay centered */
   }
 
+  #gameCtl {
+    position: fixed; left: 50%; transform: translateX(-50%);
+    top: 64px; z-index: 11; display: none; gap: 8px;
+  }
+  #gameCtl.show { display: flex; }
+  #gameCtl button {
+    padding: 8px 16px; border-radius: 999px; cursor: pointer;
+    color: #eaf3ff; font-size: 14px; font-family: inherit;
+    background: rgba(10,24,48,.82); border: 1px solid rgba(255,215,106,.55);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  }
+  #gameCtl button:active { transform: scale(.95); }
+
   #version {
     position: fixed; left: 14px; z-index: 5; pointer-events: none;
     bottom: calc(8px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
@@ -351,10 +364,11 @@
 </div>
 
 <div id="scoreboard" aria-label="比賽排行榜"></div>
+<div id="gameCtl"><button id="pauseBtn" type="button">⏸ 暫停</button><button id="endBtn" type="button">🏁 結束遊戲</button></div>
 <div id="gamePanel" aria-label="遊戲面板"></div>
 <div id="countdown" aria-hidden="true"></div>
 <div id="ytWrap"><div class="ytLabel">🎵 聖誕音樂 · YouTube</div><div id="ytPlayer"></div></div>
-<div id="version">v11 · 2026-12-15</div>
+<div id="version">v12 · 2026-12-15</div>
 
 <div id="toast" role="status"></div>
 
@@ -1156,6 +1170,8 @@
   document.getElementById('giftBtn').addEventListener('click', function () { startGiftRain(false); });
   document.getElementById('wishBtn').addEventListener('click', function () { makeWish(false); });
   musicBtn.addEventListener('click', function () { setMusic(!musicOn, false); });
+  document.getElementById('pauseBtn').addEventListener('click', function () { setGamePaused(!gamePaused, false); });
+  document.getElementById('endBtn').addEventListener('click', function () { requestEndGame(); });
   Array.prototype.forEach.call(document.querySelectorAll('.reactBtn'), function (b) {
     b.addEventListener('click', function () { sendReaction(b.getAttribute('data-emoji'), false); });
   });
@@ -1239,8 +1255,61 @@
   var starTarget = null, starClaims = [], starResolving = false;
   var gameGifts = [], gameBeginAt = 0, scoreboardTimer = null, gameTimers = [];
 
-  function gTimer(fn, ms) { var id = setTimeout(fn, ms); gameTimers.push(id); return id; }
-  function clearGameTimers() { gameTimers.forEach(clearTimeout); gameTimers = []; }
+  var gamePaused = false, pausedAt = 0, pausedPerf = 0;
+  function gameElapsed() { return (gamePaused ? pausedPerf : performance.now()) - gameBeginAt; }
+  function gTimer(fn, ms) {
+    var entry = { fn: fn, remaining: ms, started: Date.now(), id: null };
+    if (!gamePaused) entry.id = setTimeout(function () { entry.id = null; fn(); }, ms);
+    gameTimers.push(entry);
+    return entry;
+  }
+  function clearGameTimers() {
+    gameTimers.forEach(function (e) { if (e.id) clearTimeout(e.id); });
+    gameTimers = [];
+  }
+  function pauseTimers() {
+    var now = Date.now();
+    gameTimers.forEach(function (e) {
+      if (e.id) { clearTimeout(e.id); e.id = null; e.remaining = Math.max(0, e.remaining - (now - e.started)); }
+    });
+  }
+  function resumeTimers() {
+    gameTimers.forEach(function (e) {
+      if (!e.id && e.remaining !== null) {
+        e.started = Date.now();
+        e.id = setTimeout(function () { e.id = null; e.fn(); }, e.remaining);
+      }
+    });
+  }
+  function setGamePaused(paused, remote) {
+    if (!game || gamePaused === paused) return;
+    gamePaused = paused;
+    if (paused) {
+      pausedAt = Date.now(); pausedPerf = performance.now();
+      pauseTimers();
+      showPanel('<div class="gpTitle">⏸ 遊戲暫停</div>' +
+        '<div class="gpBody">大家先休息一下</div>' +
+        '<div class="gpOpts">' +
+        '<button class="gpBtn" id="resumeBtn" type="button">▶ 繼續遊戲</button>' +
+        '<button class="gpBtn" id="endBtn2" type="button">🏁 結束遊戲</button></div>');
+      document.getElementById('resumeBtn').addEventListener('click', function () { setGamePaused(false, false); });
+      document.getElementById('endBtn2').addEventListener('click', function () { requestEndGame(); });
+    } else {
+      var shift = Date.now() - pausedAt;
+      if (game) game.endsAt += shift;
+      gameBeginAt += shift;
+      hidePanel();
+      resumeTimers();
+      updateScoreboard();
+    }
+    document.getElementById('pauseBtn').textContent = paused ? '▶ 繼續' : '⏸ 暫停';
+    if (!remote && typeof broadcast === 'function') broadcast({ type: paused ? 'game-pause' : 'game-resume' });
+  }
+  function requestEndGame() {
+    if (!game) return;
+    if (typeof broadcast === 'function') broadcast({ type: 'game-end' });
+    endGame();
+  }
   function mulberry32(a) {
     return function () {
       a |= 0; a = a + 0x6D2B79F5 | 0;
@@ -1329,6 +1398,7 @@
       gTimer(endGame, duration);
     }, delay);
     document.getElementById('scoreboard').classList.add('show');
+    document.getElementById('gameCtl').classList.add('show');
     updateScoreboard();
   }
 
@@ -1338,6 +1408,8 @@
     var top = entries[0];
     var tied = entries.filter(function (e) { return e.score === top.score; }).length > 1;
     game = null; starTarget = null; gameGifts = []; quizState = null; cardsState = null; hidePanel();
+    gamePaused = false; document.getElementById('gameCtl').classList.remove('show');
+    document.getElementById('pauseBtn').textContent = '⏸ 暫停';
     clearInterval(scoreboardTimer); clearGameTimers();
     updateScoreboard();
     if (top.score === 0) showToast('比賽結束<span class="sub">大家都沒得分，再來一局？</span>', 4200);
@@ -1382,7 +1454,7 @@
 
   /* ----- tap handling shared by both games ----- */
   function handleGameTap(px, py) {
-    if (!game) return false;
+    if (!game || gamePaused) return false;
     if (game.kind === 'star' && starTarget) {
       var sx = starTarget.x * W, sy = starTarget.y * H;
       if (Math.hypot(px - sx, py - sy) < 78) {
@@ -1394,7 +1466,7 @@
       return false;
     }
     if (game.kind === 'gift') {
-      var nowMs = performance.now() - gameBeginAt;
+      var nowMs = gameElapsed();
       var best = null, bestD = 1e9;
       gameGifts.forEach(function (g) {
         if (g.caught || nowMs < g.spawnAt) return;
@@ -1435,7 +1507,7 @@
       drawStar(sx, sy, 36 * pulse, Math.sin(t * 3) * 0.3, 1, t);
     }
     if (game.kind === 'gift') {
-      var nowMs = performance.now() - gameBeginAt;
+      var nowMs = gameElapsed();
       gameGifts.forEach(function (g) {
         if (g.caught || nowMs < g.spawnAt) return;
         var gy = (-0.06 + (nowMs - g.spawnAt) / 1000 * g.vy) * H;
@@ -2109,6 +2181,12 @@
       hidePanel();
     } else if (msg.type === 'cards-start') {
       startCards(true, msg.seed | 0, Array.isArray(msg.players) ? msg.players.slice(0, 8) : [msg.id]);
+    } else if (msg.type === 'game-pause') {
+      setGamePaused(true, true);
+    } else if (msg.type === 'game-resume') {
+      setGamePaused(false, true);
+    } else if (msg.type === 'game-end') {
+      if (game) endGame();
     } else if (msg.type === 'music') {
       if (msg.on && !audioCtx) showToast('朋友開啟了音樂 🎵<span class="sub">點下方「音樂」一起聽</span>', 3200);
       else setMusic(!!msg.on, true);
