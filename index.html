@@ -290,8 +290,8 @@
   }
 
   #gameCtl {
-    position: fixed; left: 50%; transform: translateX(-50%);
-    top: 64px; z-index: 11; display: none; gap: 8px;
+    position: fixed; right: 10px; top: 10px;
+    z-index: 20; display: none; gap: 8px;
   }
   #gameCtl.show { display: flex; }
   #gameCtl button {
@@ -370,11 +370,11 @@
 </div>
 
 <div id="scoreboard" aria-label="比賽排行榜"></div>
-<div id="gameCtl"><button id="pauseBtn" type="button">⏸ 暫停</button><button id="endBtn" type="button">🏁 結束遊戲</button></div>
+<div id="gameCtl"><button id="pauseBtn" type="button" aria-label="暫停遊戲">⏸</button></div>
 <div id="gamePanel" aria-label="遊戲面板"></div>
 <div id="countdown" aria-hidden="true"></div>
 <div id="ytWrap"><div id="ytPlayer"></div></div>
-<div id="version">v19 · 2026-12-15</div>
+<div id="version">v20 · 2026-12-15</div>
 
 <div id="toast" role="status"></div>
 
@@ -1189,7 +1189,6 @@
     } catch (e) {}
   });
   document.getElementById('pauseBtn').addEventListener('click', function () { setGamePaused(!gamePaused, false); });
-  document.getElementById('endBtn').addEventListener('click', function () { requestEndGame(); });
   Array.prototype.forEach.call(document.querySelectorAll('.reactBtn'), function (b) {
     b.addEventListener('click', function () { sendReaction(b.getAttribute('data-emoji'), false); });
   });
@@ -1320,7 +1319,7 @@
       resumeTimers();
       updateScoreboard();
     }
-    document.getElementById('pauseBtn').textContent = paused ? '▶ 繼續' : '⏸ 暫停';
+    document.getElementById('pauseBtn').textContent = paused ? '▶' : '⏸';
     if (!remote && typeof broadcast === 'function') broadcast({ type: paused ? 'game-pause' : 'game-resume' });
   }
   function requestEndGame() {
@@ -1427,7 +1426,7 @@
     var tied = entries.filter(function (e) { return e.score === top.score; }).length > 1;
     game = null; starTarget = null; gameGifts = []; quizState = null; cardsState = null; hidePanel();
     gamePaused = false; document.getElementById('gameCtl').classList.remove('show');
-    document.getElementById('pauseBtn').textContent = '⏸ 暫停';
+    document.getElementById('pauseBtn').textContent = '⏸';
     clearInterval(scoreboardTimer); clearGameTimers();
     updateScoreboard();
     if (top.score === 0) showToast('比賽結束<span class="sub">大家都沒得分，再來一局？</span>', 4200);
