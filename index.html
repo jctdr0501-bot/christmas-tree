@@ -332,7 +332,7 @@
 <div id="scoreboard" aria-label="比賽排行榜"></div>
 <div id="gamePanel" aria-label="遊戲面板"></div>
 <div id="countdown" aria-hidden="true"></div>
-<div id="version">v7 · 2026-12-15</div>
+<div id="version">v8 · 2026-12-15</div>
 
 <div id="toast" role="status"></div>
 
@@ -1043,10 +1043,11 @@
     if (!audioCtx) {
       audioCtx = new AC();
       var comp = audioCtx.createDynamicsCompressor();
-      comp.threshold.value = -18; comp.knee.value = 24; comp.ratio.value = 12;
+      comp.threshold.value = -26; comp.knee.value = 18; comp.ratio.value = 20;
       comp.attack.value = 0.004; comp.release.value = 0.24;
-      masterGain = audioCtx.createGain(); masterGain.gain.value = 0.55;
-      masterGain.connect(comp); comp.connect(audioCtx.destination);
+      masterGain = audioCtx.createGain(); masterGain.gain.value = 0.22;
+      var lp = audioCtx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 5200; lp.Q.value = 0.4;
+      masterGain.connect(lp); lp.connect(comp); comp.connect(audioCtx.destination);
     }
     if (audioCtx.state === 'suspended') audioCtx.resume();
     return true;
@@ -1060,11 +1061,11 @@
   ];
   function bellNote(midi, when, dur) {
     var freq = 440 * Math.pow(2, (midi - 69) / 12);
-    [[1, 0.085], [2.76, 0.026], [5.4, 0.009]].forEach(function (part) {
+    [[1, 0.05], [2.76, 0.012], [5.4, 0.003]].forEach(function (part) {
       var osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
       osc.type = 'sine'; osc.frequency.value = freq * part[0];
       gain.gain.setValueAtTime(0, when);
-      gain.gain.linearRampToValueAtTime(part[1], when + 0.02);
+      gain.gain.linearRampToValueAtTime(part[1], when + 0.035);
       gain.gain.exponentialRampToValueAtTime(0.0001, when + Math.max(0.5, dur * 1.6));
       osc.connect(gain); gain.connect(masterGain || audioCtx.destination);
       osc.start(when); osc.stop(when + Math.max(0.6, dur * 1.7)); musicOscs.push(osc);
