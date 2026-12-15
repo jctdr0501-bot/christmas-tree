@@ -48,7 +48,7 @@
   #camWrap {
     position: fixed; left: 18px;
     bottom: calc(18px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
-    z-index: 6; width: 168px; aspect-ratio: 4 / 3; border-radius: 16px; overflow: hidden;
+    z-index: 6; width: 150px; aspect-ratio: 4 / 3; border-radius: 16px; overflow: hidden;
     border: 1px solid rgba(170, 205, 255, .4);
     box-shadow: 0 8px 32px rgba(0,0,0,.55), 0 0 22px rgba(90,160,255,.18);
     opacity: 0; transform: translateY(12px) scale(.96); pointer-events: none;
@@ -238,7 +238,7 @@
 
 <div id="camWrap" aria-hidden="true">
   <video id="cam" playsinline muted></video>
-  <div id="camLabel">握拳聚合 · 張手爆散 · 移動旋轉</div>
+  <div id="camLabel">手勢辨識中 · 畫面僅自己看得到，不傳送</div>
 </div>
 
 <button id="gestureBtn" type="button" aria-pressed="false">
@@ -287,7 +287,7 @@
 
 <div id="scoreboard" aria-label="比賽排行榜"></div>
 <div id="countdown" aria-hidden="true"></div>
-<div id="version">v4 · 2026-12-15</div>
+<div id="version">v5 · 2026-12-15</div>
 
 <div id="toast" role="status"></div>
 
@@ -1456,7 +1456,7 @@
   var selfTile = makeTile(myId, myColor, true);
   function updateSelfTile() {
     var v = selfTile.querySelector('video');
-    if ((camOn || gestureOn) && videoTrack) {
+    if (camOn && videoTrack) {
       if (v.srcObject !== localStream) v.srcObject = localStream;
       v.play().catch(function () {});
       selfTile.classList.add('hasVideo');
@@ -1872,6 +1872,7 @@
       hands.setOptions({ maxNumHands: 1, modelComplexity: 0, minDetectionConfidence: 0.6, minTrackingConfidence: 0.55 });
       hands.onResults(onHandResults);
       gestureOn = true; gestureLoopOn = true;
+      camWrap.classList.add('show');
       btn.classList.add('on');
       btn.setAttribute('aria-pressed', 'true');
       btnLabel.textContent = '找手中…';
