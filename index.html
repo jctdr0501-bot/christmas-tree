@@ -264,7 +264,7 @@
   }
 
   #ytWrap {
-    position: fixed; left: 10px; bottom: 42px; z-index: 30;
+    position: fixed; left: 10px; bottom: 196px; z-index: 30;
     width: 120px; height: 40px;
     border-radius: 999px; overflow: hidden;
     border: 1px solid rgba(255,215,106,.5);
@@ -375,7 +375,7 @@
 <div id="gamePanel" aria-label="遊戲面板"></div>
 <div id="countdown" aria-hidden="true"></div>
 <div id="ytWrap"><div id="ytPlayer"></div></div>
-<div id="version">v23 · 2026-12-15</div>
+<div id="version">v24 · 2026-12-15</div>
 
 <div id="toast" role="status"></div>
 
@@ -433,7 +433,7 @@
 
   /* ---------- tree particles ---------- */
   var isSmall = Math.min(window.innerWidth, window.innerHeight) < 560;
-  var COUNT = isSmall ? 3200 : 5600;
+  var COUNT = isSmall ? 4500 : 9000;
   var particles = [];
   var i, p;
   for (i = 0; i < COUNT; i++) {
@@ -462,8 +462,8 @@
   }
   // garland: a bright golden spiral winding up the tree
   var garland = [];
-  for (i = 0; i < 460; i++) {
-    var gh = i / 459, gang = gh * Math.PI * 2 * 5.2;
+  for (i = 0; i < 720; i++) {
+    var gh = i / 719, gang = gh * Math.PI * 2 * 5.2;
     var gr = Math.pow(1 - gh, 0.88) * 1.04 * (0.84 + 0.26 * ((gh * 7) % 1)) + 0.015;
     garland.push({ x: Math.cos(gang) * gr, y: (gh - 0.5) * 2.25, z: Math.sin(gang) * gr, phase: Math.random() * 6.28 });
   }
@@ -898,8 +898,8 @@
       p = order[i];
       var tw = 0.62 + 0.38 * Math.sin(t * p.twSpeed + p.phase);
       var depthFade = clamp(1.12 - p.sz * 0.34, 0.42, 1.25);
-      var size = p.size * scale * (p.isLight ? 0.052 : 0.045) * p.sc * (0.85 + tw * 0.3);
-      ctx.globalAlpha = clamp((p.isLight ? 0.62 : 0.42) * tw * depthFade * (1 - morph * 0 + (1 - p.h) * 0.25 - p.h * 0.3), 0, 1);
+      var size = p.size * scale * (p.isLight ? 0.060 : 0.052) * p.sc * (0.85 + tw * 0.3);
+      ctx.globalAlpha = clamp((p.isLight ? 0.78 : 0.55) * tw * depthFade * (1 - morph * 0 + (1 - p.h) * 0.25 - p.h * 0.3), 0, 1);
       var sprite = p.isLight ? lightSprites[themeIdx][p.ci] : greenSprites[p.ci];
       ctx.drawImage(sprite, p.sx - size, p.sy - size, size * 2, size * 2);
     }
