@@ -1,0 +1,1244 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+<meta name="color-scheme" content="dark" />
+<link rel="icon" href="data:," />
+<title>聖誕樹</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #030816; }
+  body { font-family: "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", system-ui, sans-serif; }
+  #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+  #scene:active { cursor: grabbing; }
+
+  #hint {
+    position: fixed; left: 50%; bottom: calc(18px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+    transform: translateX(-50%);
+    color: rgba(220, 235, 255, .82); font-size: 13px; letter-spacing: .14em; white-space: nowrap;
+    padding: 8px 16px; border-radius: 999px;
+    background: rgba(8, 18, 38, .38); border: 1px solid rgba(160, 200, 255, .16);
+    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+    pointer-events: none; transition: opacity 1.6s ease; z-index: 5;
+  }
+  #hint.dim { opacity: .32; }
+  @media (max-width: 640px) { #hint { font-size: 11px; letter-spacing: .04em; left: 12px; transform: none; max-width: calc(100vw - 132px); white-space: normal; text-align: center; line-height: 1.6; bottom: calc(74px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px))); } }
+
+  #gestureBtn {
+    position: fixed; right: 18px;
+    bottom: calc(18px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+    z-index: 6; display: flex; align-items: center; gap: 8px;
+    min-height: 44px; padding: 10px 18px; border-radius: 999px;
+    color: #eaf3ff; font-size: 14px; letter-spacing: .12em; font-family: inherit;
+    background: rgba(10, 24, 48, .55); border: 1px solid rgba(170, 205, 255, .35);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    cursor: pointer; transition: background .3s, border-color .3s, box-shadow .3s;
+  }
+  #gestureBtn:hover { background: rgba(20, 42, 78, .7); }
+  #gestureBtn.on {
+    background: rgba(16, 60, 44, .62); border-color: rgba(110, 255, 190, .55);
+    box-shadow: 0 0 18px rgba(80, 255, 180, .25);
+  }
+  #gestureBtn svg { width: 18px; height: 18px; flex: none; }
+  #gestureBtn .dot { width: 8px; height: 8px; border-radius: 50%; background: rgba(200,220,255,.35); flex: none; transition: background .3s, box-shadow .3s; }
+  #gestureBtn.on .dot { background: #ffd76a; box-shadow: 0 0 8px #ffd76a; }
+  #gestureBtn.on.seen .dot { background: #5dffab; box-shadow: 0 0 10px #5dffab; }
+
+  #camWrap {
+    position: fixed; left: 18px;
+    bottom: calc(18px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+    z-index: 6; width: 168px; aspect-ratio: 4 / 3; border-radius: 16px; overflow: hidden;
+    border: 1px solid rgba(170, 205, 255, .4);
+    box-shadow: 0 8px 32px rgba(0,0,0,.55), 0 0 22px rgba(90,160,255,.18);
+    opacity: 0; transform: translateY(12px) scale(.96); pointer-events: none;
+    transition: opacity .45s ease, transform .45s ease;
+  }
+  #camWrap.show { opacity: 1; transform: none; }
+  #cam { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); display: block; background: #06101f; }
+  #camLabel {
+    position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 10px 7px;
+    font-size: 11px; letter-spacing: .1em; color: rgba(230,242,255,.92); text-align: center;
+    background: linear-gradient(transparent, rgba(2,8,20,.78));
+  }
+  @media (max-width: 640px) { #camWrap { width: 118px; left: 12px; } #gestureBtn { right: 12px; } }
+
+  #toast {
+    position: fixed; left: 50%; top: 9%; transform: translate(-50%, -8px);
+    z-index: 7; width: max-content; max-width: min(88vw, 560px); text-align: center;
+    color: #f2f8ff; font-size: 15px; letter-spacing: .1em; line-height: 1.7;
+    padding: 12px 22px; border-radius: 16px;
+    background: rgba(8, 20, 42, .62); border: 1px solid rgba(170, 205, 255, .28);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    opacity: 0; pointer-events: none; transition: opacity .45s ease, transform .45s ease;
+  }
+  #toast.show { opacity: 1; transform: translate(-50%, 0); }
+  #toast .sub { display: block; font-size: 12px; color: rgba(200,222,255,.78); letter-spacing: .06em; }
+
+  #roomPill {
+    position: fixed; left: 18px; top: calc(16px + env(safe-area-inset-top, 0px)); z-index: 6;
+    display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 8px 14px;
+    border-radius: 999px; color: rgba(224,238,255,.9); font-size: 12.5px; letter-spacing: .08em;
+    font-family: inherit; cursor: pointer;
+    background: rgba(8, 20, 42, .42); border: 1px solid rgba(170, 205, 255, .22);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    transition: opacity 1.6s ease, background .3s;
+  }
+  #roomPill:hover { background: rgba(16, 36, 68, .6); }
+  #roomPill .netDot { width: 8px; height: 8px; border-radius: 50%; background: #ffd76a; box-shadow: 0 0 8px #ffd76a; flex: none; }
+  #roomPill.online .netDot { background: #5dffab; box-shadow: 0 0 9px #5dffab; }
+  #roomPill.offline .netDot { background: rgba(190,205,230,.5); box-shadow: none; }
+  #roomPill .meDot { width: 10px; height: 10px; border-radius: 50%; flex: none; border: 1.5px solid rgba(255,255,255,.75); }
+  @media (max-width: 640px) { #roomPill { left: 12px; font-size: 11.5px; padding: 7px 11px; } }
+
+  #tiles {
+    position: fixed; right: 16px; top: calc(14px + env(safe-area-inset-top, 0px)); z-index: 6;
+    display: flex; flex-direction: row-reverse; gap: 8px; max-width: 62vw; flex-wrap: wrap; justify-content: flex-start;
+  }
+  .tile {
+    position: relative; width: 104px; aspect-ratio: 4 / 3; border-radius: 14px; overflow: hidden; flex: none;
+    background: rgba(10, 24, 48, .72); border: 2px solid rgba(170, 205, 255, .3);
+    box-shadow: 0 6px 22px rgba(0,0,0,.5);
+  }
+  .tile video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .tile.self video { transform: scaleX(-1); }
+  .tile .avatar {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(circle at 50% 38%, rgba(70,120,190,.35), rgba(6,16,34,.9));
+  }
+  .tile .avatar .ball {
+    width: 34px; height: 34px; border-radius: 50%;
+    border: 2px solid rgba(255,255,255,.8);
+    box-shadow: 0 0 16px rgba(255,255,255,.25), inset -6px -8px 12px rgba(0,0,0,.35);
+  }
+  .tile.hasVideo .avatar { display: none; }
+  .tile .micBadge {
+    position: absolute; right: 5px; bottom: 5px; width: 20px; height: 20px; border-radius: 50%;
+    display: none; align-items: center; justify-content: center;
+    background: rgba(4,12,26,.72); color: #ffd76a;
+  }
+  .tile.micOn .micBadge { display: flex; }
+  .tile .micBadge svg { width: 12px; height: 12px; }
+  @media (max-width: 640px) { .tile { width: 68px; border-radius: 10px; } .tile .avatar .ball { width: 24px; height: 24px; } #tiles { right: 10px; max-width: 56vw; } }
+
+  #avBtns {
+    position: fixed; right: 18px; z-index: 6; display: flex; gap: 8px;
+    bottom: calc(72px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+  }
+  .avBtn {
+    width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    color: rgba(220,235,255,.75); cursor: pointer;
+    background: rgba(10, 24, 48, .5); border: 1px solid rgba(170, 205, 255, .3);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    transition: background .3s, color .3s, border-color .3s, box-shadow .3s;
+  }
+  .avBtn svg { width: 20px; height: 20px; }
+  .avBtn .slash { display: block; }
+  .avBtn.on { color: #eafff2; background: rgba(16, 60, 44, .62); border-color: rgba(110,255,190,.55); box-shadow: 0 0 16px rgba(80,255,180,.22); }
+  .avBtn.on .slash { display: none; }
+  @media (max-width: 640px) { #avBtns { right: 12px; } }
+</style>
+</head>
+<body>
+<canvas id="scene" aria-label="發光粒子聖誕樹動畫，可拖曳旋轉、雙指縮放、點按施放煙火"></canvas>
+
+<button id="roomPill" type="button" title="點一下看房間說明">
+  <span class="netDot" aria-hidden="true"></span>
+  <span id="roomText">連線中…</span>
+  <span class="meDot" id="meDot" aria-hidden="true"></span>
+</button>
+
+<div id="hint">拖曳旋轉　·　雙指縮放　·　點按煙火　·　快滑換燈色</div>
+
+<div id="camWrap" aria-hidden="true">
+  <video id="cam" playsinline muted></video>
+  <div id="camLabel">握拳聚合 · 張手爆散 · 移動旋轉</div>
+</div>
+
+<button id="gestureBtn" type="button" aria-pressed="false">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M8 12.5V6a1.5 1.5 0 0 1 3 0v5m0-6.5v-1a1.5 1.5 0 0 1 3 0V11m0-6.5a1.5 1.5 0 0 1 3 0V12m0-5.5a1.5 1.5 0 0 1 3 0v6a7 7 0 0 1-7 7h-1.6a7 7 0 0 1-5.6-2.8L3.6 13a1.6 1.6 0 0 1 2.6-1.7L8 13"/>
+  </svg>
+  <span id="gestureLabel">手勢控制</span>
+  <span class="dot" aria-hidden="true"></span>
+</button>
+
+<div id="tiles" aria-label="玩家視訊小畫面"></div>
+
+<div id="avBtns">
+  <button id="camBtn" class="avBtn" type="button" aria-pressed="false" aria-label="開啟或關閉鏡頭" title="鏡頭">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <rect x="2.5" y="6.5" width="13" height="11" rx="2.5"/><path d="M15.5 10.5 21 7v10l-5.5-3.5"/>
+      <line class="slash" x1="3" y1="21" x2="21" y2="3"/>
+    </svg>
+  </button>
+  <button id="micBtn" class="avBtn" type="button" aria-pressed="false" aria-label="開啟或關閉麥克風" title="麥克風（預設關閉）">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/>
+      <line class="slash" x1="3" y1="21" x2="21" y2="3"/>
+    </svg>
+  </button>
+</div>
+
+<div id="toast" role="status"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<script>
+(function () {
+  'use strict';
+  var canvas = document.getElementById('scene');
+  var ctx = canvas.getContext('2d');
+  var hint = document.getElementById('hint');
+  var toast = document.getElementById('toast');
+  var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  var W = 0, H = 0, DPR = 1;
+  function resize() {
+    DPR = Math.min(window.devicePixelRatio || 1, 1.5);
+    W = window.innerWidth; H = window.innerHeight;
+    canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    buildBackdrop();
+  }
+
+  /* ---------- colour themes ---------- */
+  var THEMES = [
+    { name: '經典彩燈', lights: ['#ff4d5e', '#ffd76a', '#4dd8ff', '#ff7ae0', '#7dff8a', '#ffb04d'] },
+    { name: '黃金璀璨', lights: ['#ffd76a', '#ffb84d', '#fff3c4', '#ff9d3c', '#ffe9a3', '#ffffff'] },
+    { name: '冰雪極光', lights: ['#4dd8ff', '#6a8aff', '#b8f4ff', '#7dffd4', '#c49aff', '#ffffff'] },
+    { name: '夢幻粉紫', lights: ['#ff7ae0', '#c49aff', '#ffb3d9', '#8a6aff', '#ffd76a', '#ff9db0'] },
+    { name: '紅寶翡翠', lights: ['#ff3355', '#2dff9d', '#ffd76a', '#ff6a4d', '#3ce8b0', '#fff3c4'] }
+  ];
+  var GREENS = ['#1d7a4a', '#27a35f', '#35c474', '#166b3e', '#4ade80', '#1f9d63'];
+  var themeIdx = 0;
+
+  /* ---------- glow sprites (pre-rendered, fast) ---------- */
+  function hexRgb(hex) {
+    return [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
+  }
+  function makeSprite(hex) {
+    var s = 64, c = document.createElement('canvas'); c.width = c.height = s;
+    var g = c.getContext('2d'), rgb = hexRgb(hex), r = rgb[0], gg = rgb[1], b = rgb[2];
+    var grad = g.createRadialGradient(s/2, s/2, 0, s/2, s/2, s/2);
+    grad.addColorStop(0, 'rgba(255,255,255,0.92)');
+    grad.addColorStop(0.10, 'rgba(' + r + ',' + gg + ',' + b + ',0.88)');
+    grad.addColorStop(0.38, 'rgba(' + r + ',' + gg + ',' + b + ',0.26)');
+    grad.addColorStop(1, 'rgba(' + r + ',' + gg + ',' + b + ',0)');
+    g.fillStyle = grad; g.fillRect(0, 0, s, s);
+    return c;
+  }
+  var greenSprites = GREENS.map(makeSprite);
+  var lightSprites = THEMES.map(function (t) { return t.lights.map(makeSprite); });
+  var goldSprite = makeSprite('#ffd76a');
+  var whiteSprite = makeSprite('#ffffff');
+
+  /* ---------- tree particles ---------- */
+  var isSmall = Math.min(window.innerWidth, window.innerHeight) < 560;
+  var COUNT = isSmall ? 1900 : 3200;
+  var particles = [];
+  var i, p;
+  for (i = 0; i < COUNT; i++) {
+    var h = Math.pow(Math.random(), 0.92);            // 0 bottom → 1 top
+    var tier = (h * 7) % 1;                            // layered pine tiers
+    var baseR = Math.pow(1 - h, 0.88) * 1.02 * (0.84 + 0.26 * tier);
+    var ang = i * 2.39996 + (Math.random() - 0.5) * 0.55; // golden-angle spiral
+    var rr = baseR * (0.45 + 0.55 * Math.sqrt(Math.random()));
+    // nebula position: flattened sphere cloud
+    var na = Math.random() * Math.PI * 2, nphi = Math.acos(2 * Math.random() - 1);
+    var nr = 0.55 + Math.pow(Math.random(), 0.6) * 1.05;
+    var isLight = Math.random() < 0.46;
+    particles.push({
+      tx: Math.cos(ang) * rr, ty: (h - 0.5) * 2.25, tz: Math.sin(ang) * rr,
+      nx: nr * Math.sin(nphi) * Math.cos(na),
+      ny: nr * Math.cos(nphi) * 0.78,
+      nz: nr * Math.sin(nphi) * Math.sin(na),
+      isLight: isLight, h: h,
+      ci: (Math.random() * 6) | 0,
+      size: isLight ? 0.5 + Math.random() * 0.75 : 0.42 + Math.random() * 0.6,
+      phase: Math.random() * Math.PI * 2,
+      twSpeed: 1.2 + Math.random() * 2.6,
+      delay: Math.random() * 0.35,
+      sx: 0, sy: 0, sz: 0, sc: 1
+    });
+  }
+  // garland: a bright golden spiral winding up the tree
+  var garland = [];
+  for (i = 0; i < 260; i++) {
+    var gh = i / 259, gang = gh * Math.PI * 2 * 5.2;
+    var gr = Math.pow(1 - gh, 0.88) * 1.04 * (0.84 + 0.26 * ((gh * 7) % 1)) + 0.015;
+    garland.push({ x: Math.cos(gang) * gr, y: (gh - 0.5) * 2.25, z: Math.sin(gang) * gr, phase: Math.random() * 6.28 });
+  }
+  // big ornaments
+  var ornaments = [];
+  for (i = 0; i < 84; i++) {
+    var oh = 0.06 + Math.pow(Math.random(), 1.15) * 0.86;
+    var oang = Math.random() * Math.PI * 2;
+    var orad = Math.pow(1 - oh, 0.88) * 1.03 * (0.84 + 0.26 * ((oh * 7) % 1));
+    ornaments.push({
+      x: Math.cos(oang) * orad, y: (oh - 0.5) * 2.25, z: Math.sin(oang) * orad,
+      ci: (Math.random() * 6) | 0, size: 0.9 + Math.random() * 0.8, phase: Math.random() * 6.28
+    });
+  }
+
+  /* ---------- backdrop: stars, hills, pines ---------- */
+  var stars = [], hills = null;
+  function buildBackdrop() {
+    stars = [];
+    var n = Math.round(W * H / 11000);
+    for (var j = 0; j < n; j++) {
+      stars.push({ x: Math.random() * W, y: Math.random() * H * 0.78, r: 0.4 + Math.random() * 1.3, phase: Math.random() * 6.28, sp: 0.4 + Math.random() * 1.4 });
+    }
+    hills = document.createElement('canvas');
+    hills.width = Math.max(2, W); hills.height = Math.max(2, H);
+    var g = hills.getContext('2d');
+    function hillLayer(baseY, amp, color, seed) {
+      g.fillStyle = color; g.beginPath(); g.moveTo(0, H);
+      for (var x = 0; x <= W; x += 8) {
+        var y = baseY + Math.sin(x * 0.004 + seed) * amp + Math.sin(x * 0.011 + seed * 2.7) * amp * 0.45;
+        g.lineTo(x, y);
+      }
+      g.lineTo(W, H); g.closePath(); g.fill();
+    }
+    hillLayer(H * 0.86, H * 0.028, '#0a1c38', 1.7);
+    // distant pine silhouettes
+    g.fillStyle = '#071630';
+    var rng = 42;
+    function rand() { rng = (rng * 16807) % 2147483647; return rng / 2147483647; }
+    for (var k = 0; k < 46; k++) {
+      var px = rand() * W, ph = H * (0.05 + rand() * 0.09);
+      var py = H * 0.875 + Math.sin(px * 0.004 + 1.7) * H * 0.028 + rand() * H * 0.02;
+      if (Math.abs(px - W * 0.52) < W * 0.17) continue; // keep the stage clear
+      var pw = ph * 0.36;
+      g.beginPath();
+      g.moveTo(px, py - ph); g.lineTo(px - pw * 0.5, py - ph * 0.45); g.lineTo(px - pw * 0.28, py - ph * 0.45);
+      g.lineTo(px - pw * 0.62, py); g.lineTo(px + pw * 0.62, py); g.lineTo(px + pw * 0.28, py - ph * 0.45);
+      g.lineTo(px + pw * 0.5, py - ph * 0.45); g.closePath(); g.fill();
+    }
+    hillLayer(H * 0.93, H * 0.02, '#0d2547', 4.2);
+  }
+
+  /* ---------- snow & shooting stars & fireworks ---------- */
+  var snow = [];
+  var SNOW_N = isSmall ? 130 : 220;
+  for (i = 0; i < SNOW_N; i++) {
+    snow.push({ x: Math.random(), y: Math.random(), r: 0.8 + Math.random() * 2.4, sp: 0.018 + Math.random() * 0.05, sway: Math.random() * 6.28, swaySp: 0.5 + Math.random() * 1.2, o: 0.35 + Math.random() * 0.6 });
+  }
+  var meteors = [], nextMeteor = 2600;
+  var bursts = [];
+  var spriteCache = {};
+  function spriteFor(hex) {
+    if (!spriteCache[hex]) spriteCache[hex] = makeSprite(hex);
+    return spriteCache[hex];
+  }
+  // opts: { color: player colour hex, remote: true if received from a peer, silent: don't broadcast }
+  function firework(x, y, big, opts) {
+    opts = opts || {};
+    var color = opts.color || (typeof myColor !== 'undefined' ? myColor : null);
+    var cols = THEMES[themeIdx].lights;
+    var n = big ? 130 : 80, parts = [];
+    for (var j = 0; j < n; j++) {
+      var a = Math.random() * Math.PI * 2, v = (0.25 + Math.pow(Math.random(), 0.6) * 0.95) * (big ? 340 : 250);
+      var own = color && Math.random() < 0.55; // operator's colour dominates the burst
+      parts.push({ x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 40, life: 0, ttl: 0.9 + Math.random() * 0.9, ci: (Math.random() * 6) | 0, size: 7 + Math.random() * 13, own: own, color: color });
+    }
+    bursts.push({ parts: parts, cols: cols });
+    if (bursts.length > 7) bursts.shift();
+    if (!opts.remote && !opts.silent && typeof broadcast === 'function') {
+      broadcast({ type: 'firework', x: x / W, y: y / H, big: !!big, color: color });
+    }
+  }
+
+  /* ---------- state ---------- */
+  var rotY = 0.6, rotVel = 0, tilt = 0.10, tiltTarget = 0.10;
+  var zoom = 1, zoomTarget = 1;
+  var morph = 0, morphTarget = 0;       // 0 = tree, 1 = nebula
+  var gestureOn = false, handSeen = false, lastHandX = null, lastHandY = null;
+  var activeCount = COUNT, frameAvg = 16;
+
+  var toastTimer = null;
+  function showToast(html, ms) {
+    toast.innerHTML = html;
+    toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toast.classList.remove('show'); }, ms || 2600);
+  }
+  setTimeout(function () { hint.classList.add('dim'); }, 7000);
+
+  function setTheme(idx, announce, remote) {
+    themeIdx = ((idx % THEMES.length) + THEMES.length) % THEMES.length;
+    if (announce) showToast('燈光主題 · ' + THEMES[themeIdx].name, 1600);
+    if (!remote && typeof broadcast === 'function') broadcast({ type: 'theme', idx: themeIdx });
+  }
+  var lastMorphSent = -1, lastMorphSendT = 0;
+  function setMorph(v, remote) {
+    morphTarget = clamp(v, 0, 1);
+    if (remote || typeof broadcast !== 'function') return;
+    var now = performance.now();
+    if (Math.abs(morphTarget - lastMorphSent) > 0.04 && now - lastMorphSendT > 90) {
+      lastMorphSent = morphTarget; lastMorphSendT = now;
+      broadcast({ type: 'morph', v: Math.round(morphTarget * 100) / 100 });
+    }
+  }
+
+  /* ---------- pointer interaction ---------- */
+  var pointers = new Map();
+  var dragMoved = 0, dragStartT = 0, dragStartX = 0, lastPX = 0, lastPY = 0, lastPT = 0, swipeVel = 0;
+  var pinchDist = 0, lastTapT = 0, lastRotSend = 0, lastZoomSend = 0;
+
+  canvas.addEventListener('pointerdown', function (e) {
+    canvas.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size === 1) {
+      dragMoved = 0; dragStartT = performance.now(); dragStartX = e.clientX;
+      lastPX = e.clientX; lastPY = e.clientY; lastPT = performance.now(); swipeVel = 0; rotVel = 0;
+    } else if (pointers.size === 2) {
+      var pts = Array.from(pointers.values());
+      pinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+    }
+  });
+  canvas.addEventListener('pointermove', function (e) {
+    if (!pointers.has(e.pointerId)) return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size === 2) {
+      var pts = Array.from(pointers.values());
+      var d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      if (pinchDist > 0) zoomTarget = clamp(zoomTarget * d / pinchDist, 0.55, 2.1);
+      pinchDist = d; dragMoved += 20;
+      var znow = performance.now();
+      if (znow - lastZoomSend > 120 && typeof broadcast === 'function') {
+        lastZoomSend = znow; broadcast({ type: 'zoom', v: Math.round(zoomTarget * 100) / 100 });
+      }
+      return;
+    }
+    var now = performance.now(), dt = Math.max(1, now - lastPT);
+    var dx = e.clientX - lastPX, dy = e.clientY - lastPY;
+    dragMoved += Math.abs(dx) + Math.abs(dy);
+    rotY += dx * 0.0052;
+    rotVel = dx * 0.0052 / (dt / 16.7);
+    swipeVel = swipeVel * 0.6 + (dx / dt) * 0.4; // px per ms
+    tiltTarget = clamp(tiltTarget + dy * 0.0016, -0.32, 0.48);
+    lastPX = e.clientX; lastPY = e.clientY; lastPT = now;
+    if (now - lastRotSend > 70 && typeof broadcast === 'function') {
+      lastRotSend = now;
+      broadcast({ type: 'rotate', rotY: Math.round(rotY * 1000) / 1000, tilt: Math.round(tiltTarget * 1000) / 1000 });
+    }
+  });
+  function endPointer(e) {
+    var wasSingle = pointers.size === 1;
+    pointers.delete(e.pointerId);
+    if (!wasSingle) return;
+    var dur = performance.now() - dragStartT;
+    var totalDx = e.clientX - dragStartX;
+    if (dragMoved < 12 && dur < 320) {
+      var now = performance.now();
+      if (now - lastTapT < 340) { // double tap: explode / gather
+        setMorph(morphTarget > 0.5 ? 0 : 1);
+        showToast(morphTarget ? '星雲爆散' : '聚合成樹', 1400);
+        lastTapT = 0;
+      } else {
+        firework(e.clientX, e.clientY, false);
+        lastTapT = now;
+      }
+      rotVel = 0;
+    } else if (Math.abs(totalDx) > 130 && dur < 380 && Math.abs(swipeVel) > 0.85) {
+      setTheme(themeIdx + (totalDx < 0 ? 1 : -1), true);
+      rotVel += totalDx < 0 ? 0.16 : -0.16;
+    }
+  }
+  canvas.addEventListener('pointerup', endPointer);
+  canvas.addEventListener('pointercancel', function (e) { pointers.delete(e.pointerId); });
+  canvas.addEventListener('wheel', function (e) {
+    e.preventDefault();
+    zoomTarget = clamp(zoomTarget * (e.deltaY < 0 ? 1.09 : 0.92), 0.55, 2.1);
+  }, { passive: false });
+  window.addEventListener('keydown', function (e) {
+    if (e.code === 'Space') { e.preventDefault(); setMorph(morphTarget > 0.5 ? 0 : 1); }
+    else if (e.key === 'ArrowLeft') rotVel -= 0.05;
+    else if (e.key === 'ArrowRight') rotVel += 0.05;
+    else if (e.key === '+' || e.key === '=') zoomTarget = clamp(zoomTarget * 1.12, 0.55, 2.1);
+    else if (e.key === '-') zoomTarget = clamp(zoomTarget * 0.9, 0.55, 2.1);
+    else if (e.key === 'c' || e.key === 'C') setTheme(themeIdx + 1, true);
+  });
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+
+  /* ---------- gift boxes ---------- */
+  var GIFTS = [
+    { dx: -0.62, w: 0.34, h: 0.24, box: '#b81f38', rib: '#ffd76a' },
+    { dx: -0.30, w: 0.26, h: 0.19, box: '#1c7a4d', rib: '#ffe9a3' },
+    { dx: 0.02,  w: 0.40, h: 0.28, box: '#7a2ea0', rib: '#ffd76a' },
+    { dx: 0.42,  w: 0.28, h: 0.20, box: '#c98a1b', rib: '#b81f38' },
+    { dx: 0.70,  w: 0.22, h: 0.16, box: '#1b5fa8', rib: '#b8f4ff' }
+  ];
+  function drawGifts(cx, groundY, scale, alpha) {
+    if (alpha <= 0.02) return;
+    ctx.save(); ctx.globalAlpha = alpha;
+    GIFTS.forEach(function (gft, gi) {
+      var w = gft.w * scale, h = gft.h * scale;
+      var x = cx + gft.dx * scale - w / 2, y = groundY - h + Math.sin(gi * 2.1) * scale * 0.008;
+      // soft shadow / glow pool
+      var sh = ctx.createRadialGradient(x + w/2, groundY + 4, 2, x + w/2, groundY + 4, w * 0.85);
+      sh.addColorStop(0, 'rgba(0,0,0,0.5)'); sh.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = sh;
+      ctx.beginPath(); ctx.ellipse(x + w/2, groundY + 4, w * 0.85, w * 0.2, 0, 0, 6.29); ctx.fill();
+      // body with vertical shading
+      var grad = ctx.createLinearGradient(x, y, x, y + h);
+      grad.addColorStop(0, shade(gft.box, 34)); grad.addColorStop(0.25, gft.box); grad.addColorStop(1, shade(gft.box, -42));
+      ctx.fillStyle = grad; roundRect(x, y, w, h, 4); ctx.fill();
+      // lid
+      var lidH = h * 0.24;
+      ctx.fillStyle = shade(gft.box, 22); roundRect(x - w * 0.045, y - lidH * 0.55, w * 1.09, lidH, 4); ctx.fill();
+      // ribbon
+      ctx.fillStyle = gft.rib;
+      ctx.fillRect(x + w / 2 - w * 0.07, y - lidH * 0.55, w * 0.14, h + lidH * 0.55);
+      ctx.globalAlpha = alpha * 0.85;
+      ctx.beginPath();
+      ctx.ellipse(x + w/2 - w*0.13, y - lidH * 0.78, w * 0.14, lidH * 0.42, -0.5, 0, 6.29);
+      ctx.ellipse(x + w/2 + w*0.13, y - lidH * 0.78, w * 0.14, lidH * 0.42, 0.5, 0, 6.29);
+      ctx.fill();
+      ctx.globalAlpha = alpha;
+    });
+    ctx.restore();
+  }
+  function shade(hex, amt) {
+    var rgb = hexRgb(hex);
+    return 'rgb(' + clamp(rgb[0] + amt, 0, 255) + ',' + clamp(rgb[1] + amt, 0, 255) + ',' + clamp(rgb[2] + amt, 0, 255) + ')';
+  }
+  function roundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+  }
+
+  function drawStar(cx, cy, R, rot, alpha, t) {
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.globalCompositeOperation = 'lighter';
+    var glowR = R * (3.4 + Math.sin(t * 2.2) * 0.5);
+    ctx.drawImage(goldSprite, cx - glowR, cy - glowR, glowR * 2, glowR * 2);
+    // cross sparkle rays
+    ctx.strokeStyle = 'rgba(255,225,150,0.55)'; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+    var ray = R * (2.1 + Math.sin(t * 3.1) * 0.35);
+    ctx.beginPath();
+    ctx.moveTo(cx - ray, cy); ctx.lineTo(cx + ray, cy);
+    ctx.moveTo(cx, cy - ray); ctx.lineTo(cx, cy + ray);
+    ctx.stroke();
+    // five-point star body
+    ctx.translate(cx, cy); ctx.rotate(rot);
+    var grad = ctx.createRadialGradient(0, 0, 0, 0, 0, R);
+    grad.addColorStop(0, '#fffbe8'); grad.addColorStop(0.55, '#ffd76a'); grad.addColorStop(1, '#e8a91c');
+    ctx.fillStyle = grad; ctx.beginPath();
+    for (var k = 0; k < 10; k++) {
+      var rad = k % 2 === 0 ? R : R * 0.46, a = k * Math.PI / 5 - Math.PI / 2;
+      if (k === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+      else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+    }
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+
+  /* ---------- main render loop ---------- */
+  var lastT = performance.now(), elapsed = 0;
+  function frame(now) {
+    requestAnimationFrame(frame);
+    var dtMs = Math.min(50, now - lastT); lastT = now;
+    var dt = dtMs / 1000; elapsed += dt;
+    var t = elapsed;
+
+    // adaptive quality: keep Tesla's browser smooth
+    frameAvg = frameAvg * 0.95 + dtMs * 0.05;
+    if (frameAvg > 26 && activeCount > 1200) { activeCount = Math.max(1200, (activeCount * 0.85) | 0); frameAvg = 18; }
+
+    // physics / easing
+    if (pointers.size === 0) {
+      rotY += rotVel; rotVel *= 0.94;
+      if (!gestureOn && Math.abs(rotVel) < 0.0022) rotY += (reduceMotion ? 0.0006 : 0.0022);
+    }
+    tilt += (tiltTarget - tilt) * 0.06;
+    zoom += (zoomTarget - zoom) * 0.08;
+    morph += (morphTarget - morph) * (gestureOn ? 0.055 : 0.045);
+    if (Math.abs(morph - morphTarget) < 0.001) morph = morphTarget;
+
+    /* sky */
+    var sky = ctx.createLinearGradient(0, 0, 0, H);
+    sky.addColorStop(0, '#02061a'); sky.addColorStop(0.45, '#071633');
+    sky.addColorStop(0.78, '#0b2748'); sky.addColorStop(1, '#0e3050');
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+
+    // aurora-like soft colour wash (very subtle)
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    var wash = ctx.createRadialGradient(W * 0.52, H * 0.46, 10, W * 0.52, H * 0.46, Math.max(W, H) * 0.62);
+    wash.addColorStop(0, 'rgba(46,120,90,0.16)'); wash.addColorStop(0.5, 'rgba(40,80,160,0.07)'); wash.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = wash; ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+
+    // moon
+    var moonX = W * (W > H ? 0.115 : 0.16), moonY = H * 0.15, moonR = Math.min(W, H) * 0.038;
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 0.5;
+    ctx.drawImage(whiteSprite, moonX - moonR * 4.4, moonY - moonR * 4.4, moonR * 8.8, moonR * 8.8);
+    ctx.restore();
+    ctx.fillStyle = '#f4f8ff';
+    ctx.beginPath(); ctx.arc(moonX, moonY, moonR, 0, 6.29); ctx.fill();
+    ctx.fillStyle = 'rgba(190,205,230,0.5)';
+    ctx.beginPath(); ctx.arc(moonX - moonR * 0.3, moonY - moonR * 0.15, moonR * 0.18, 0, 6.29); ctx.fill();
+    ctx.beginPath(); ctx.arc(moonX + moonR * 0.35, moonY + moonR * 0.3, moonR * 0.13, 0, 6.29); ctx.fill();
+
+    // twinkling stars
+    ctx.save(); ctx.fillStyle = '#dcebff';
+    for (i = 0; i < stars.length; i++) {
+      var s = stars[i];
+      ctx.globalAlpha = 0.25 + 0.65 * (0.5 + 0.5 * Math.sin(t * s.sp + s.phase));
+      ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, 6.29); ctx.fill();
+    }
+    ctx.restore();
+
+    // shooting stars
+    if (!reduceMotion && now > nextMeteor) {
+      meteors.push({ x: W * (0.25 + Math.random() * 0.7), y: H * Math.random() * 0.3, vx: -(260 + Math.random() * 220), vy: 150 + Math.random() * 110, life: 0, ttl: 1.1 + Math.random() * 0.5 });
+      nextMeteor = now + 3800 + Math.random() * 6500;
+    }
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
+    meteors = meteors.filter(function (m) { return m.life < m.ttl; });
+    meteors.forEach(function (m) {
+      m.life += dt; m.x += m.vx * dt; m.y += m.vy * dt;
+      var fade = Math.sin(Math.PI * Math.min(1, m.life / m.ttl));
+      var grad = ctx.createLinearGradient(m.x, m.y, m.x - m.vx * 0.32, m.y - m.vy * 0.32);
+      grad.addColorStop(0, 'rgba(255,255,255,' + (0.9 * fade) + ')');
+      grad.addColorStop(1, 'rgba(140,190,255,0)');
+      ctx.strokeStyle = grad; ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.lineTo(m.x - m.vx * 0.32, m.y - m.vy * 0.32); ctx.stroke();
+      ctx.globalAlpha = fade;
+      ctx.drawImage(whiteSprite, m.x - 14, m.y - 14, 28, 28);
+      ctx.globalAlpha = 1;
+    });
+    ctx.restore();
+
+    if (hills) ctx.drawImage(hills, 0, 0, W, H);
+
+    /* tree geometry */
+    var portrait = H > W;
+    var cx = W * (portrait ? 0.5 : 0.52);
+    var cy = H * (portrait ? 0.47 : 0.495);
+    var scale = Math.min(W, H) * (portrait ? 0.44 : 0.305) * zoom;
+    var groundY = cy + 1.24 * scale;
+    var cosY = Math.cos(rotY), sinY = Math.sin(rotY);
+    var cosX = Math.cos(tilt), sinX = Math.sin(tilt);
+
+    // warm light pool + reflection sheen on the snow
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    var pool = ctx.createRadialGradient(cx, groundY, 4, cx, groundY, scale * 1.55);
+    pool.addColorStop(0, 'rgba(255,196,96,' + (0.30 - morph * 0.12) + ')');
+    pool.addColorStop(0.55, 'rgba(90,190,140,0.13)');
+    pool.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = pool;
+    ctx.beginPath(); ctx.ellipse(cx, groundY, scale * 1.55, scale * 0.34, 0, 0, 6.29); ctx.fill();
+    ctx.restore();
+
+    function project(x, y, z) {
+      var rx = x * cosY - z * sinY;
+      var rz = x * sinY + z * cosY;
+      var ry = y * cosX - rz * sinX;
+      var rz2 = y * sinX + rz * cosX;
+      var persp = 3.4 / (3.4 + rz2);
+      return { x: cx + rx * scale * persp, y: cy - ry * scale * persp, z: rz2, p: persp };
+    }
+
+    // trunk
+    if (morph < 0.85) {
+      var trunkTop = project(0, -1.06, 0), trunkBot = project(0, -1.34, 0);
+      ctx.save(); ctx.globalAlpha = 1 - morph;
+      ctx.strokeStyle = '#5a3a22'; ctx.lineCap = 'round';
+      ctx.lineWidth = scale * 0.085;
+      ctx.beginPath(); ctx.moveTo(trunkTop.x, trunkTop.y); ctx.lineTo(trunkBot.x, trunkBot.y); ctx.stroke();
+      ctx.strokeStyle = 'rgba(140,95,55,0.8)'; ctx.lineWidth = scale * 0.03;
+      ctx.beginPath(); ctx.moveTo(trunkTop.x - scale * 0.015, trunkTop.y); ctx.lineTo(trunkBot.x - scale * 0.015, trunkBot.y); ctx.stroke();
+      ctx.restore();
+    }
+
+    /* particles */
+    var mEase = morph * morph * (3 - 2 * morph);
+    var breathe = 1 + Math.sin(t * 1.4) * 0.012;
+    for (i = 0; i < activeCount; i++) {
+      p = particles[i];
+      var local = clamp((mEase - p.delay * 0.55) / (1 - p.delay * 0.55), 0, 1);
+      var swirl = local * 1.5;
+      var cs = Math.cos(swirl), sn = Math.sin(swirl);
+      var nxr = p.nx * cs - p.nz * sn, nzr = p.nx * sn + p.nz * cs;
+      var wob = Math.sin(t * 0.9 + p.phase) * 0.012 * (1 + local * 2.2);
+      var x = (p.tx * breathe) + (nxr - p.tx) * local;
+      var y = p.ty + (p.ny + wob - p.ty) * local + wob * (1 - local);
+      var z = p.tz + (nzr - p.tz) * local;
+      var pr = project(x, y, z);
+      p.sx = pr.x; p.sy = pr.y; p.sz = pr.z; p.sc = pr.p;
+    }
+    var order = particles.slice(0, activeCount).sort(function (a, b) { return b.sz - a.sz; });
+
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    // faint mirrored reflection on the snow (every 3rd light)
+    for (i = 0; i < order.length; i += 3) {
+      p = order[i];
+      if (!p.isLight) continue;
+      var ry2 = groundY + (groundY - p.sy) * 0.30;
+      if (ry2 > H) continue;
+      var rSize = p.size * scale * 0.055 * p.sc;
+      ctx.globalAlpha = 0.13 * (1 - morph * 0.5);
+      ctx.drawImage(lightSprites[themeIdx][p.ci], p.sx - rSize, ry2 - rSize * 0.4, rSize * 2, rSize * 0.8);
+    }
+    // main body
+    for (i = 0; i < order.length; i++) {
+      p = order[i];
+      var tw = 0.62 + 0.38 * Math.sin(t * p.twSpeed + p.phase);
+      var depthFade = clamp(1.12 - p.sz * 0.34, 0.42, 1.25);
+      var size = p.size * scale * (p.isLight ? 0.062 : 0.054) * p.sc * (0.85 + tw * 0.3);
+      ctx.globalAlpha = clamp((p.isLight ? 0.62 : 0.42) * tw * depthFade * (1 - morph * 0 + (1 - p.h) * 0.25 - p.h * 0.3), 0, 1);
+      var sprite = p.isLight ? lightSprites[themeIdx][p.ci] : greenSprites[p.ci];
+      ctx.drawImage(sprite, p.sx - size, p.sy - size, size * 2, size * 2);
+    }
+    // golden garland
+    if (morph < 0.9) {
+      for (i = 0; i < garland.length; i++) {
+        var gp = garland[i];
+        var gpr = project(gp.x * breathe, gp.y, gp.z);
+        var gtw = 0.6 + 0.4 * Math.sin(t * 3 + gp.phase);
+        var gs = scale * 0.034 * gpr.p * (0.8 + gtw * 0.45);
+        ctx.globalAlpha = (1 - morph) * 0.55 * gtw * clamp(1.1 - gpr.z * 0.3, 0.4, 1.2);
+        ctx.drawImage(goldSprite, gpr.x - gs, gpr.y - gs, gs * 2, gs * 2);
+      }
+    }
+    // ornaments with a bright core
+    if (morph < 0.9) {
+      var orn = ornaments.map(function (o) {
+        var pr2 = project(o.x * breathe, o.y, o.z); o._p = pr2; return o;
+      }).sort(function (a, b) { return b._p.z - a._p.z; });
+      for (i = 0; i < orn.length; i++) {
+        var o = orn[i], opr = o._p;
+        var otw = 0.7 + 0.3 * Math.sin(t * 2.1 + o.phase);
+        var os = o.size * scale * 0.075 * opr.p * otw;
+        ctx.globalAlpha = (1 - morph) * clamp(1.15 - opr.z * 0.35, 0.35, 1);
+        ctx.drawImage(lightSprites[themeIdx][o.ci], opr.x - os, opr.y - os, os * 2, os * 2);
+        ctx.globalAlpha *= 0.9;
+        ctx.drawImage(whiteSprite, opr.x - os * 0.28, opr.y - os * 0.34, os * 0.56, os * 0.56);
+      }
+    }
+    ctx.restore();
+
+    // star on top (lifts away as the tree bursts)
+    var starPos = project(0, 1.30 + morph * 0.55, 0);
+    drawStar(starPos.x, starPos.y, scale * 0.115 * (1 - morph * 0.35), Math.sin(t * 0.7) * 0.14, 1 - morph * 0.75, t);
+
+    drawGifts(cx, groundY + scale * 0.10, scale, 1 - morph * 0.92);
+
+    /* fireworks */
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
+    bursts = bursts.filter(function (b) { return b.parts.some(function (q) { return q.life < q.ttl; }); });
+    bursts.forEach(function (b) {
+      b.parts.forEach(function (q) {
+        if (q.life >= q.ttl) return;
+        q.life += dt;
+        var px = q.x, py = q.y;
+        q.vy += 300 * dt; q.vx *= (1 - 1.5 * dt); q.vy *= (1 - 0.55 * dt);
+        q.x += q.vx * dt; q.y += q.vy * dt;
+        var fade = 1 - q.life / q.ttl;
+        ctx.strokeStyle = q.own ? q.color : b.cols[q.ci];
+        ctx.globalAlpha = fade * 0.85; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(q.x, q.y); ctx.stroke();
+        var qs = q.size * fade + 2;
+        ctx.globalAlpha = fade;
+        ctx.drawImage(q.own ? spriteFor(q.color) : lightSprites[themeIdx][q.ci], q.x - qs / 2, q.y - qs / 2, qs, qs);
+      });
+    });
+    ctx.restore();
+
+    /* snowfall (front layer) */
+    ctx.save(); ctx.fillStyle = '#ffffff';
+    var snowSpeed = reduceMotion ? 0.35 : 1;
+    for (i = 0; i < snow.length; i++) {
+      var f = snow[i];
+      f.y += f.sp * dt * snowSpeed;
+      f.sway += f.swaySp * dt;
+      if (f.y > 1.02) { f.y = -0.02; f.x = Math.random(); }
+      var fx = f.x * W + Math.sin(f.sway) * 16;
+      ctx.globalAlpha = f.o;
+      ctx.beginPath(); ctx.arc(fx, f.y * H, f.r, 0, 6.29); ctx.fill();
+    }
+    ctx.restore();
+
+    // gentle vignette for night-time comfort
+    var vig = ctx.createRadialGradient(W/2, H/2, Math.min(W, H) * 0.42, W/2, H/2, Math.max(W, H) * 0.78);
+    vig.addColorStop(0, 'rgba(0,0,0,0)'); vig.addColorStop(1, 'rgba(0,2,10,0.42)');
+    ctx.fillStyle = vig; ctx.fillRect(0, 0, W, H);
+  }
+
+  window.addEventListener('resize', resize);
+  resize();
+  requestAnimationFrame(frame);
+  // a welcoming pair of fireworks shortly after load
+  setTimeout(function () { firework(W * 0.24, H * 0.26, true, { silent: true }); }, 900);
+  setTimeout(function () { firework(W * 0.80, H * 0.20, false, { silent: true }); }, 1600);
+
+  /* ================= multiplayer sync + WebRTC video =================
+     Only small action commands (firework / rotate / theme / morph) and
+     WebRTC signalling travel over a public realtime channel. Camera
+     images are never sent there: video is peer-to-peer, mic is off by
+     default, and nothing is stored. If the channel is unreachable the
+     page simply runs in single-player mode. */
+  var PLAYER_COLORS = ['#ff4d5e', '#ffd76a', '#4dd8ff', '#ff7ae0', '#7dff8a', '#ff9d3c', '#c49aff', '#3ce8b0'];
+  var myId = Math.random().toString(36).slice(2, 10);
+  var myColor = PLAYER_COLORS[(Math.random() * PLAYER_COLORS.length) | 0];
+  var joinedAt = Date.now();
+  var roomParam = '';
+  try { roomParam = new URLSearchParams(window.location.search).get('room') || ''; } catch (e) { roomParam = ''; }
+  var room = (/^[a-zA-Z0-9_-]{1,24}$/.test(roomParam) ? roomParam : 'main');
+  var TOPIC = 'muse-xmas-tree/v1/' + room;
+  var roomPill = document.getElementById('roomPill');
+  var roomText = document.getElementById('roomText');
+  document.getElementById('meDot').style.background = myColor;
+  roomPill.title = '你的代表色如右側圓點。點一下看房間說明';
+
+  var netClient = null, netOnline = false;
+  var peers = new Map(); // id -> {color, cam, mic, joined, lastSeen}
+  var capToastShown = false;
+
+  function broadcast(obj) {
+    if (!netClient || !netOnline) return;
+    obj.id = myId;
+    try { netClient.publish(TOPIC, JSON.stringify(obj), { qos: 0 }); } catch (e) { /* offline: single-player */ }
+  }
+  function sendPresence() {
+    broadcast({ type: 'presence', color: myColor, cam: camOn, mic: micOn, joined: joinedAt });
+  }
+  function updateRoomPill() {
+    var n = peers.size + 1;
+    roomPill.classList.toggle('online', netOnline);
+    roomPill.classList.toggle('offline', !netOnline);
+    roomText.textContent = netOnline
+      ? ('房間 ' + room + ' · ' + n + ' 人在線')
+      : ('房間 ' + room + ' · ' + n + ' 人 · 單人模式');
+    if (netOnline && n > 6 && !capToastShown) {
+      capToastShown = true;
+      showToast('房間超過 6 人<span class="sub">新增玩家只同步特效，不開新視訊小畫面</span>', 4200);
+    }
+  }
+  roomPill.addEventListener('click', function () {
+    showToast('房間「' + room + '」· 目前 ' + (peers.size + 1) + ' 人<span class="sub">朋友開同一個連結就進同一房間，不用登入；網址加上 ?room=代碼 可開新房間。你的代表色是右邊圓點，煙火會帶你的顏色。只同步動作指令，攝影機影像不上傳、不儲存。</span>', 6500);
+  });
+
+  /* ----- shared local camera / mic (gesture + video use one stream) ----- */
+  var localStream = (window.MediaStream ? new MediaStream() : null);
+  var videoTrack = null, audioTrack = null;
+  var camOn = false, micOn = false;
+  var camBtn = document.getElementById('camBtn');
+  var micBtn = document.getElementById('micBtn');
+  var tilesEl = document.getElementById('tiles');
+  var tileEls = new Map();
+
+  function makeTile(id, color, isSelf) {
+    var el = document.createElement('div');
+    el.className = 'tile' + (isSelf ? ' self' : '');
+    el.style.borderColor = color;
+    el.innerHTML = '<video playsinline' + (isSelf ? ' muted' : '') + '></video>' +
+      '<div class="avatar"><div class="ball" style="background:' + color + '"></div></div>' +
+      '<div class="micBadge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg></div>';
+    tilesEl.appendChild(el);
+    tileEls.set(id, el);
+    return el;
+  }
+  var selfTile = makeTile(myId, myColor, true);
+  function updateSelfTile() {
+    var v = selfTile.querySelector('video');
+    if ((camOn || gestureOn) && videoTrack) {
+      if (v.srcObject !== localStream) v.srcObject = localStream;
+      v.play().catch(function () {});
+      selfTile.classList.add('hasVideo');
+    } else {
+      selfTile.classList.remove('hasVideo');
+    }
+    selfTile.classList.toggle('micOn', micOn);
+  }
+  function refreshTileVisibility() {
+    var order = Array.from(peers.entries()).map(function (kv) { return { id: kv[0], joined: kv[1].joined || 0 }; });
+    order.push({ id: myId, joined: joinedAt });
+    order.sort(function (a, b) { return a.joined - b.joined || (a.id < b.id ? -1 : 1); });
+    var visible = {};
+    order.slice(0, 6).forEach(function (o) { visible[o.id] = true; });
+    tileEls.forEach(function (el, id) { el.style.display = visible[id] ? '' : 'none'; });
+  }
+  function videoAllowed(peerId) {
+    var order = Array.from(peers.entries()).map(function (kv) { return { id: kv[0], joined: kv[1].joined || 0 }; });
+    order.push({ id: myId, joined: joinedAt });
+    order.sort(function (a, b) { return a.joined - b.joined || (a.id < b.id ? -1 : 1); });
+    var first6 = order.slice(0, 6).map(function (o) { return o.id; });
+    return first6.indexOf(myId) >= 0 && first6.indexOf(peerId) >= 0;
+  }
+
+  function ensureCamera() {
+    if (videoTrack && videoTrack.readyState === 'live') return Promise.resolve(videoTrack);
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return Promise.reject(new Error('no camera'));
+    return navigator.mediaDevices.getUserMedia({
+      video: { width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 24, max: 30 }, facingMode: 'user' },
+      audio: false
+    }).then(function (s) {
+      videoTrack = s.getVideoTracks()[0];
+      if (localStream && localStream.getVideoTracks().indexOf(videoTrack) < 0) localStream.addTrack(videoTrack);
+      return videoTrack;
+    });
+  }
+  function releaseCameraIfUnused() {
+    if (camOn || gestureOn || !videoTrack) return;
+    try { videoTrack.stop(); } catch (e) {}
+    if (localStream) localStream.removeTrack(videoTrack);
+    videoTrack = null;
+    updateSelfTile();
+  }
+
+  /* ----- WebRTC mesh (max 6 video participants, initiator = smaller id) ----- */
+  var peerConns = new Map(); // id -> RTCPeerConnection
+  function senderFor(pc, kind) {
+    var trs = pc.getTransceivers ? pc.getTransceivers() : [];
+    for (var j = 0; j < trs.length; j++) {
+      var recvKind = trs[j].receiver && trs[j].receiver.track && trs[j].receiver.track.kind;
+      if (recvKind === kind) return trs[j].sender;
+    }
+    var senders = pc.getSenders();
+    for (var k = 0; k < senders.length; k++) {
+      if (senders[k].track && senders[k].track.kind === kind) return senders[k];
+    }
+    return null;
+  }
+  function pushLocalTracks(pc) {
+    var vs = senderFor(pc, 'video'), as = senderFor(pc, 'audio');
+    if (vs) vs.replaceTrack(camOn ? videoTrack : null).catch(function () {});
+    if (as) as.replaceTrack(micOn ? audioTrack : null).catch(function () {});
+  }
+  function pushLocalTracksAll() { peerConns.forEach(pushLocalTracks); }
+
+  function ensurePC(peerId) {
+    if (peerConns.has(peerId)) return peerConns.get(peerId);
+    if (!window.RTCPeerConnection) return null;
+    var pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+    peerConns.set(peerId, pc);
+    pc.onicecandidate = function (ev) {
+      if (ev.candidate) broadcast({ type: 'signal', to: peerId, kind: 'ice', candidate: ev.candidate.toJSON() });
+    };
+    pc.ontrack = function (ev) {
+      var el = tileEls.get(peerId);
+      if (!el) return;
+      var v = el.querySelector('video');
+      var stream = (ev.streams && ev.streams[0]) || new MediaStream([ev.track]);
+      if (v.srcObject !== stream) v.srcObject = stream;
+      v.play().catch(function () {});
+      if (ev.track.kind === 'video') {
+        var syncAvatar = function () {
+          var peer = peers.get(peerId);
+          el.classList.toggle('hasVideo', !!(peer && peer.cam) && !ev.track.muted);
+        };
+        ev.track.onunmute = syncAvatar; ev.track.onmute = syncAvatar; ev.track.onended = syncAvatar;
+        syncAvatar();
+      }
+    };
+    pc.onconnectionstatechange = function () {
+      if (pc.connectionState === 'failed' && myId < peerId && pc.restartIce) {
+        try { pc.restartIce(); } catch (e) {}
+      }
+      // video failing never affects effect sync
+    };
+    if (myId < peerId) {
+      // initiator creates the two m-lines; later cam/mic toggles use replaceTrack
+      pc.addTransceiver('video', { direction: 'sendrecv' });
+      pc.addTransceiver('audio', { direction: 'sendrecv' });
+      pushLocalTracks(pc);
+      pc.onnegotiationneeded = function () {
+        pc.createOffer().then(function (offer) { return pc.setLocalDescription(offer); }).then(function () {
+          broadcast({ type: 'signal', to: peerId, kind: 'desc', desc: pc.localDescription.toJSON() });
+        }).catch(function () {});
+      };
+    }
+    return pc;
+  }
+  function closePC(peerId) {
+    var pc = peerConns.get(peerId);
+    if (pc) { try { pc.close(); } catch (e) {} peerConns.delete(peerId); }
+  }
+  function handleSignal(msg) {
+    if (msg.to !== myId || !videoAllowed(msg.id)) return;
+    var pc = ensurePC(msg.id);
+    if (!pc) return;
+    if (msg.kind === 'desc') {
+      var desc = msg.desc;
+      pc.setRemoteDescription(desc).then(function () {
+        pushLocalTracks(pc);
+        if (desc.type === 'offer') {
+          return pc.createAnswer().then(function (ans) { return pc.setLocalDescription(ans); }).then(function () {
+            broadcast({ type: 'signal', to: msg.id, kind: 'desc', desc: pc.localDescription.toJSON() });
+          });
+        }
+      }).catch(function () {});
+    } else if (msg.kind === 'ice' && msg.candidate) {
+      pc.addIceCandidate(msg.candidate).catch(function () {});
+    }
+  }
+
+  function setCam(on) {
+    if (on) {
+      ensureCamera().then(function () {
+        camOn = true;
+        camBtn.classList.add('on'); camBtn.setAttribute('aria-pressed', 'true');
+        updateSelfTile(); pushLocalTracksAll(); sendPresence();
+        showToast('鏡頭已開啟<span class="sub">小畫面即時傳給房間裡的朋友，不儲存影像</span>', 2600);
+      }).catch(function () {
+        showToast('鏡頭無法開啟<span class="sub">權限被拒或裝置不支援，特效同步不受影響</span>', 3600);
+      });
+    } else {
+      camOn = false;
+      camBtn.classList.remove('on'); camBtn.setAttribute('aria-pressed', 'false');
+      updateSelfTile(); pushLocalTracksAll(); sendPresence(); releaseCameraIfUnused();
+    }
+  }
+  function setMic(on) {
+    if (on) {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        showToast('這台裝置不支援麥克風', 2600); return;
+      }
+      navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true }, video: false
+      }).then(function (s) {
+        audioTrack = s.getAudioTracks()[0];
+        if (localStream) localStream.addTrack(audioTrack);
+        micOn = true;
+        micBtn.classList.add('on'); micBtn.setAttribute('aria-pressed', 'true');
+        updateSelfTile(); pushLocalTracksAll(); sendPresence();
+        showToast('麥克風已開啟', 1800);
+      }).catch(function () {
+        showToast('麥克風無法開啟<span class="sub">權限被拒或裝置不支援</span>', 3200);
+      });
+    } else {
+      micOn = false;
+      if (audioTrack) { try { audioTrack.stop(); } catch (e) {} if (localStream) localStream.removeTrack(audioTrack); audioTrack = null; }
+      micBtn.classList.remove('on'); micBtn.setAttribute('aria-pressed', 'false');
+      updateSelfTile(); pushLocalTracksAll(); sendPresence();
+    }
+  }
+  camBtn.addEventListener('click', function () { setCam(!camOn); });
+  micBtn.addEventListener('click', function () { setMic(!micOn); });
+
+  /* ----- realtime channel (public MQTT-over-WebSocket brokers) ----- */
+  function handleMessage(msg) {
+    if (!msg || msg.id === myId) return;
+    if (msg.type === 'presence') {
+      var isNew = !peers.has(msg.id);
+      peers.set(msg.id, { color: msg.color || '#4dd8ff', cam: !!msg.cam, mic: !!msg.mic, joined: msg.joined || Date.now(), lastSeen: Date.now() });
+      var el = tileEls.get(msg.id) || makeTile(msg.id, msg.color || '#4dd8ff', false);
+      el.style.borderColor = msg.color || '#4dd8ff';
+      el.querySelector('.ball').style.background = msg.color || '#4dd8ff';
+      el.classList.toggle('micOn', !!msg.mic);
+      if (!msg.cam) el.classList.remove('hasVideo');
+      refreshTileVisibility(); updateRoomPill();
+      if (isNew) {
+        sendPresence();
+        if (videoAllowed(msg.id)) ensurePC(msg.id);
+        showToast('有朋友加入房間<span class="sub">現在 ' + (peers.size + 1) + ' 人一起控制這棵樹</span>', 2600);
+      }
+    } else if (msg.type === 'bye') {
+      peers.delete(msg.id); closePC(msg.id);
+      var bel = tileEls.get(msg.id);
+      if (bel) { bel.remove(); tileEls.delete(msg.id); }
+      refreshTileVisibility(); updateRoomPill();
+    } else if (msg.type === 'firework') {
+      firework(clamp(msg.x, 0, 1) * W, clamp(msg.y, 0, 1) * H, !!msg.big, { remote: true, color: msg.color });
+    } else if (msg.type === 'theme') {
+      setTheme(msg.idx, true, true);
+    } else if (msg.type === 'morph') {
+      setMorph(msg.v, true);
+    } else if (msg.type === 'rotate') {
+      rotY = msg.rotY; tiltTarget = clamp(msg.tilt, -0.32, 0.48); rotVel = 0;
+    } else if (msg.type === 'zoom') {
+      zoomTarget = clamp(msg.v, 0.55, 2.1);
+    } else if (msg.type === 'signal') {
+      handleSignal(msg);
+    }
+  }
+
+  function connectNet() {
+    updateRoomPill();
+    if (!window.mqtt) { updateRoomPill(); return; }
+    var brokers = ['wss://broker.emqx.io:8084/mqtt', 'wss://test.mosquitto.org:8081/mqtt'];
+    var attempt = 0;
+    function tryConnect() {
+      var client = window.mqtt.connect(brokers[attempt % brokers.length], {
+        clientId: 'xmas-' + myId + '-' + Math.random().toString(36).slice(2, 6),
+        clean: true, connectTimeout: 7000, reconnectPeriod: 5000, keepalive: 30,
+        will: { topic: TOPIC, payload: JSON.stringify({ type: 'bye', id: myId }), qos: 0, retain: false }
+      });
+      netClient = client;
+      var settled = false;
+      client.on('connect', function () {
+        settled = true; netOnline = true;
+        client.subscribe(TOPIC, { qos: 0 });
+        sendPresence(); updateRoomPill();
+      });
+      client.on('message', function (topic, payload) {
+        try { handleMessage(JSON.parse(payload.toString())); } catch (e) {}
+      });
+      client.on('close', function () {
+        if (netOnline) { netOnline = false; updateRoomPill(); }
+      });
+      client.on('error', function () {
+        if (!settled) {
+          attempt++;
+          try { client.end(true); } catch (e) {}
+          if (attempt < brokers.length) tryConnect();
+          else { netOnline = false; updateRoomPill(); }
+        }
+      });
+    }
+    tryConnect();
+    setInterval(function () { if (netOnline) sendPresence(); }, 4000);
+    setInterval(function () {
+      var now = Date.now(), changed = false;
+      peers.forEach(function (peer, id) {
+        if (now - peer.lastSeen > 11000) {
+          peers.delete(id); closePC(id);
+          var el = tileEls.get(id);
+          if (el) { el.remove(); tileEls.delete(id); }
+          changed = true;
+        }
+      });
+      if (changed) { refreshTileVisibility(); updateRoomPill(); }
+    }, 2500);
+  }
+  connectNet();
+  refreshTileVisibility();
+
+  window.addEventListener('beforeunload', function () {
+    broadcast({ type: 'bye' });
+    peerConns.forEach(function (pc) { try { pc.close(); } catch (e) {} });
+    if (videoTrack) videoTrack.stop();
+    if (audioTrack) audioTrack.stop();
+  });
+
+  /* ================= hand-gesture control (camera) =================
+     Camera frames are analysed locally in this browser only —
+     nothing is uploaded or stored. Any failure falls back to touch. */
+  var btn = document.getElementById('gestureBtn');
+  var btnLabel = document.getElementById('gestureLabel');
+  var camWrap = document.getElementById('camWrap');
+  var video = document.getElementById('cam');
+  var stream = null, hands = null, sending = false, gestureLoopOn = false;
+  var pinchCooldown = 0, smoothOpen = null;
+
+  function loadScript(src) {
+    return new Promise(function (resolve, reject) {
+      var s = document.createElement('script');
+      s.src = src; s.onload = resolve;
+      s.onerror = function () { reject(new Error('load failed')); };
+      document.head.appendChild(s);
+      setTimeout(function () { reject(new Error('timeout')); }, 20000);
+    });
+  }
+
+  function onHandResults(results) {
+    var lm = results.multiHandLandmarks && results.multiHandLandmarks[0];
+    if (!lm) {
+      if (handSeen) { handSeen = false; btn.classList.remove('seen'); btnLabel.textContent = '找手中…'; }
+      lastHandX = null; smoothOpen = null;
+      return;
+    }
+    if (!handSeen) { handSeen = true; btn.classList.add('seen'); btnLabel.textContent = '手勢中'; }
+    function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
+    var wrist = lm[0], palm = lm[9];
+    var handSize = Math.max(0.03, dist(wrist, palm));
+    var tips = [8, 12, 16, 20], openSum = 0;
+    tips.forEach(function (idx) { openSum += dist(lm[idx], wrist); });
+    var openness = (openSum / tips.length) / handSize; // fist ≈1.1 · open palm ≈2.1
+    smoothOpen = smoothOpen === null ? openness : smoothOpen * 0.65 + openness * 0.35;
+    // fist → gather into tree · open palm → burst into nebula
+    setMorph((smoothOpen - 1.28) / 0.62);
+
+    // hand movement rotates the tree (mirror x so it feels natural)
+    var hx = 1 - palm.x, hy = palm.y;
+    if (lastHandX !== null) {
+      var dxh = hx - lastHandX, dyh = hy - lastHandY;
+      if (Math.abs(dxh) > 0.0015) { rotY += dxh * 4.6; rotVel = dxh * 0.28; }
+      tiltTarget = clamp(0.10 + (hy - 0.5) * 0.55, -0.3, 0.48);
+      var rnow = performance.now();
+      if (rnow - lastRotSend > 90) {
+        lastRotSend = rnow;
+        broadcast({ type: 'rotate', rotY: Math.round(rotY * 1000) / 1000, tilt: Math.round(tiltTarget * 1000) / 1000 });
+      }
+    }
+    lastHandX = hx; lastHandY = hy;
+
+    // thumb–index pinch → firework above the hand
+    var pinch = dist(lm[4], lm[8]) / handSize;
+    var now = performance.now();
+    if (pinch < 0.32 && smoothOpen > 1.45 && now > pinchCooldown) {
+      pinchCooldown = now + 1100;
+      firework(hx * W, clamp(hy, 0.08, 0.8) * H, true);
+    }
+  }
+
+  function gestureLoop() {
+    if (!gestureLoopOn) return;
+    if (hands && video.readyState >= 2 && !sending) {
+      sending = true;
+      hands.send({ image: video }).then(function () { sending = false; }, function () { sending = false; });
+    }
+    requestAnimationFrame(gestureLoop);
+  }
+
+  function stopGesture(silent) {
+    gestureOn = false; gestureLoopOn = false; handSeen = false;
+    lastHandX = null; smoothOpen = null;
+    video.srcObject = null;
+    camWrap.classList.remove('show');
+    btn.classList.remove('on', 'seen');
+    btn.setAttribute('aria-pressed', 'false');
+    btnLabel.textContent = '手勢控制';
+    setMorph(0);
+    updateSelfTile();
+    releaseCameraIfUnused(); // shared stream: only released if video cam is also off
+    if (!silent) showToast('手勢控制已關閉', 1600);
+  }
+
+  function startGesture() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      showToast('這台裝置不支援攝影機<span class="sub">已切回觸控控制，拖曳一樣可以旋轉聖誕樹</span>', 3600);
+      return;
+    }
+    btnLabel.textContent = '啟動中…';
+    // shared with the video tile: no second permission prompt if cam is already on
+    var mediaPromise = ensureCamera();
+    var libPromise = window.Hands ? Promise.resolve()
+      : loadScript('https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js');
+    Promise.all([mediaPromise, libPromise]).then(function () {
+      video.srcObject = localStream;
+      return video.play();
+    }).then(function () {
+      hands = new window.Hands({
+        locateFile: function (file) {
+          return 'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/' + file;
+        }
+      });
+      hands.setOptions({ maxNumHands: 1, modelComplexity: 0, minDetectionConfidence: 0.6, minTrackingConfidence: 0.55 });
+      hands.onResults(onHandResults);
+      gestureOn = true; gestureLoopOn = true;
+      btn.classList.add('on');
+      btn.setAttribute('aria-pressed', 'true');
+      btnLabel.textContent = '找手中…';
+      updateSelfTile(); // self view lives in the corner video tile
+      gestureLoop();
+      showToast('手勢控制開啟<span class="sub">手勢辨識在本機即時運算；沒開視訊鏡頭時影像不會傳給任何人<br>握拳聚合成樹 · 張開手掌爆散星雲 · 左右移動旋轉 · 捏合放煙火</span>', 5200);
+    }).catch(function () {
+      stopGesture(true);
+      showToast('攝影機無法開啟<span class="sub">可能是權限被拒或車機不支援，已切回觸控控制</span>', 4200);
+    });
+  }
+
+  btn.addEventListener('click', function () {
+    if (gestureOn) stopGesture(false);
+    else startGesture();
+  });
+})();
+</script>
+</body>
+</html>
