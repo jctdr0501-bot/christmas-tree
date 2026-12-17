@@ -10,7 +10,8 @@
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: #030816; }
   body { font-family: "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", system-ui, sans-serif; }
-  #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+  #glScene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; z-index: 0; }
+  #scene { position: fixed; inset: 0; z-index: 1; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
   #scene:active { cursor: grabbing; }
 
   #hint {
@@ -375,11 +376,12 @@
 <div id="gamePanel" aria-label="遊戲面板"></div>
 <div id="countdown" aria-hidden="true"></div>
 <div id="ytWrap"><div id="ytPlayer"></div></div>
-<div id="version">v25 · 2026-12-15</div>
+<div id="version">v26 · 2026-12-18</div>
 
 <div id="toast" role="status"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
 <script>
 (function () {
   'use strict';
@@ -396,6 +398,7 @@
     canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     buildBackdrop();
+    if (typeof glResize === 'function') glResize();
     if (typeof layoutTiles === 'function') layoutTiles();
   }
 
@@ -568,6 +571,7 @@
   function setTheme(idx, announce, remote) {
     themeIdx = ((idx % THEMES.length) + THEMES.length) % THEMES.length;
     if (announce) showToast('燈光主題 · ' + THEMES[themeIdx].name, 1600);
+    if (typeof updateGLTheme === 'function') updateGLTheme();
     if (!remote && typeof broadcast === 'function') broadcast({ type: 'theme', idx: themeIdx });
   }
   var lastMorphSent = -1, lastMorphSendT = 0;
@@ -746,6 +750,434 @@
     ctx.restore();
   }
 
+  /* ================= WebGL 3D tree (v26) =================
+     Three.js renders the tree scene on a canvas UNDER the 2D overlay
+     canvas (fireworks / snow / games / santa stay 2D on top).
+     If Three.js CDN or WebGL is unavailable, glOn stays false and the
+     original 2D renderer runs unchanged — never a blank screen. */
+  var glOn = false, glRenderer = null, glScene = null, glCamera = null, glGroup = null;
+  var glPoints = null, glGarland = null, glOrnMesh = null, glStar = null, glStarGlow = null;
+  var glGiftGroup = null, glUniforms = null, glGarlandUniforms = null;
+  var glOrnData = [], glPixelRatio = 1, glDegradeStep = 0, glLastDegrade = 0;
+
+  function glGlowTexture() {
+    var c = document.createElement('canvas'); c.width = c.height = 128;
+    var g = c.getContext('2d');
+    var grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    grad.addColorStop(0, 'rgba(255,255,255,1)');
+    grad.addColorStop(0.25, 'rgba(255,240,200,0.55)');
+    grad.addColorStop(1, 'rgba(255,220,150,0)');
+    g.fillStyle = grad; g.fillRect(0, 0, 128, 128);
+    return new THREE.CanvasTexture(c);
+  }
+  function glGroundTexture() {
+    var c = document.createElement('canvas'); c.width = c.height = 512;
+    var g = c.getContext('2d');
+    var grad = g.createRadialGradient(256, 256, 10, 256, 256, 256);
+    grad.addColorStop(0, '#3d5878');
+    grad.addColorStop(0.35, '#243c5c');
+    grad.addColorStop(0.7, '#122540');
+    grad.addColorStop(1, 'rgba(6,14,30,0)');
+    g.fillStyle = grad; g.fillRect(0, 0, 512, 512);
+    // warm light pool in the middle
+    var pool = g.createRadialGradient(256, 256, 4, 256, 256, 190);
+    pool.addColorStop(0, 'rgba(255,196,96,0.55)');
+    pool.addColorStop(0.55, 'rgba(255,170,80,0.16)');
+    pool.addColorStop(1, 'rgba(255,170,80,0)');
+    g.fillStyle = pool; g.fillRect(0, 0, 512, 512);
+    return new THREE.CanvasTexture(c);
+  }
+
+  var GL_VERT = [
+    'attribute vec3 aNebula;',
+    'attribute vec3 aColor;',
+    'attribute float aSize;',
+    'attribute float aPhase;',
+    'attribute float aDelay;',
+    'attribute float aLight;',
+    'uniform float uTime;',
+    'uniform float uMorph;',
+    'uniform float uScale;',
+    'uniform float uFade;',
+    'varying vec3 vColor;',
+    'varying float vAlpha;',
+    'varying float vLight;',
+    'void main() {',
+    '  float local = clamp((uMorph - aDelay * 0.55) / (1.0 - aDelay * 0.55), 0.0, 1.0);',
+    '  local = local * local * (3.0 - 2.0 * local);',
+    '  float sw = local * 1.5;',
+    '  float cs = cos(sw), sn = sin(sw);',
+    '  vec3 neb = vec3(aNebula.x * cs - aNebula.z * sn, aNebula.y, aNebula.x * sn + aNebula.z * cs);',
+    '  float breathe = 1.0 + sin(uTime * 1.4) * 0.012;',
+    '  vec3 tree = position * vec3(breathe, 1.0, breathe);',
+    '  float wob = sin(uTime * 0.9 + aPhase) * 0.012 * (1.0 + local * 2.2);',
+    '  vec3 pos = mix(tree, neb, local);',
+    '  pos.y += wob;',
+    '  vec4 mv = modelViewMatrix * vec4(pos, 1.0);',
+    '  float tw = 0.62 + 0.38 * sin(uTime * (1.2 + fract(aPhase) * 2.6) + aPhase * 7.0);',
+    '  vColor = aColor;',
+    '  vLight = aLight;',
+    '  vAlpha = uFade * tw * (aLight > 0.5 ? 0.95 : 0.55);',
+    '  gl_PointSize = clamp(aSize * uScale * (aLight > 0.5 ? 1.0 : 0.72) * tw / -mv.z, 1.0, 64.0);',
+    '  gl_Position = projectionMatrix * mv;',
+    '}'
+  ].join('\n');
+  var GL_FRAG = [
+    'precision mediump float;',
+    'varying vec3 vColor;',
+    'varying float vAlpha;',
+    'varying float vLight;',
+    'void main() {',
+    '  vec2 uv = gl_PointCoord - 0.5;',
+    '  float d = length(uv) * 2.0;',
+    '  if (d > 1.0) discard;',
+    '  float core = smoothstep(1.0, 0.0, d);',
+    '  float halo = pow(core, 2.6);',
+    '  float hot = smoothstep(0.42, 0.0, d);',
+    '  vec3 col = vColor * (0.55 + halo * 1.5) + vec3(1.0, 0.98, 0.92) * hot * (vLight > 0.5 ? 0.85 : 0.25);',
+    '  float a = vAlpha * (halo * 0.85 + hot * 0.6);',
+    '  gl_FragColor = vec4(col, a);',
+    '}'
+  ].join('\n');
+
+  function glMakePoints(list, isGarland) {
+    var n = list.length;
+    var pos = new Float32Array(n * 3), neb = new Float32Array(n * 3), col = new Float32Array(n * 3);
+    var size = new Float32Array(n), phase = new Float32Array(n), delay = new Float32Array(n), light = new Float32Array(n);
+    for (var j = 0; j < n; j++) {
+      var q = list[j];
+      if (isGarland) {
+        pos.set([q.x, q.y, q.z], j * 3);
+        neb.set([q.x * 1.8, q.y + 0.3, q.z * 1.8], j * 3);
+        var gc = new THREE.Color('#ffd76a');
+        col.set([gc.r, gc.g, gc.b], j * 3);
+        size[j] = 5.2; phase[j] = q.phase; delay[j] = 0.2; light[j] = 1;
+      } else {
+        pos.set([q.tx, q.ty, q.tz], j * 3);
+        neb.set([q.nx, q.ny, q.nz], j * 3);
+        var hex = q.isLight ? THEMES[themeIdx].lights[q.ci] : GREENS[q.ci];
+        var cc = new THREE.Color(hex);
+        if (!q.isLight) cc.multiplyScalar(0.85);
+        col.set([cc.r, cc.g, cc.b], j * 3);
+        size[j] = q.size * (q.isLight ? 7.5 : 6.0);
+        phase[j] = q.phase; delay[j] = q.delay; light[j] = q.isLight ? 1 : 0;
+      }
+    }
+    var geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('aNebula', new THREE.BufferAttribute(neb, 3));
+    geo.setAttribute('aColor', new THREE.BufferAttribute(col, 3));
+    geo.setAttribute('aSize', new THREE.BufferAttribute(size, 1));
+    geo.setAttribute('aPhase', new THREE.BufferAttribute(phase, 1));
+    geo.setAttribute('aDelay', new THREE.BufferAttribute(delay, 1));
+    geo.setAttribute('aLight', new THREE.BufferAttribute(light, 1));
+    var uniforms = {
+      uTime: { value: 0 }, uMorph: { value: 0 },
+      uScale: { value: 60 }, uFade: { value: 1 }
+    };
+    var mat = new THREE.ShaderMaterial({
+      uniforms: uniforms, vertexShader: GL_VERT, fragmentShader: GL_FRAG,
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending
+    });
+    var pts = new THREE.Points(geo, mat);
+    pts.frustumCulled = false;
+    pts.userData.uniforms = uniforms;
+    return pts;
+  }
+
+  function updateGLTheme() {
+    if (!glOn || !glPoints) return;
+    var colAttr = glPoints.geometry.getAttribute('aColor');
+    for (var j = 0; j < particles.length; j++) {
+      var q = particles[j];
+      if (!q.isLight) continue;
+      var cc = new THREE.Color(THEMES[themeIdx].lights[q.ci]);
+      colAttr.setXYZ(j, cc.r, cc.g, cc.b);
+    }
+    colAttr.needsUpdate = true;
+    if (glOrnMesh) {
+      for (var k = 0; k < ornaments.length; k++) {
+        glOrnMesh.setColorAt(k, new THREE.Color(THEMES[themeIdx].lights[ornaments[k].ci]));
+      }
+      if (glOrnMesh.instanceColor) glOrnMesh.instanceColor.needsUpdate = true;
+    }
+  }
+
+  function glResize() {
+    if (!glOn || !glRenderer) return;
+    glRenderer.setSize(window.innerWidth, window.innerHeight);
+    glCamera.aspect = window.innerWidth / Math.max(1, window.innerHeight);
+    glCamera.updateProjectionMatrix();
+    var s = Math.min(window.innerHeight, 900) * glPixelRatio * 0.016;
+    if (glUniforms) glUniforms.uScale.value = s;
+    if (glGarlandUniforms) glGarlandUniforms.uScale.value = s;
+  }
+
+  function initGL() {
+    if (typeof THREE === 'undefined') return false;
+    try {
+      var glCanvas = document.createElement('canvas');
+      glCanvas.id = 'glScene';
+      glCanvas.setAttribute('aria-hidden', 'true');
+      document.body.insertBefore(glCanvas, canvas);
+      glRenderer = new THREE.WebGLRenderer({ canvas: glCanvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
+      glPixelRatio = Math.min(window.devicePixelRatio || 1, 1.75);
+      glRenderer.setPixelRatio(glPixelRatio);
+      glRenderer.outputEncoding = THREE.sRGBEncoding;
+      glRenderer.toneMapping = THREE.ACESFilmicToneMapping;
+      glRenderer.toneMappingExposure = 1.15;
+
+      glScene = new THREE.Scene();
+      glScene.background = new THREE.Color('#04102a');
+      glScene.fog = new THREE.FogExp2('#04102a', 0.028);
+      glCamera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 80);
+      glCamera.position.set(0, 0.25, 6.6);
+
+      glGroup = new THREE.Group();
+      glScene.add(glGroup);
+
+      // lights: warm key + cool rim + golden core glow
+      glScene.add(new THREE.AmbientLight('#8fb4e8', 0.55));
+      var key = new THREE.DirectionalLight('#ffe2b0', 1.35);
+      key.position.set(3.5, 4.5, 5);
+      glScene.add(key);
+      var rim = new THREE.PointLight('#4d8aff', 0.9, 30);
+      rim.position.set(-4, 2.5, -4);
+      glScene.add(rim);
+      var core = new THREE.PointLight('#ffb84d', 1.1, 7);
+      core.position.set(0, 0.1, 0.4);
+      glGroup.add(core);
+
+      // gradient sky dome
+      var skyGeo = new THREE.SphereGeometry(40, 24, 16);
+      var skyMat = new THREE.ShaderMaterial({
+        side: THREE.BackSide, depthWrite: false, fog: false,
+        vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+        fragmentShader: [
+          'varying vec3 vP;',
+          'void main(){',
+          '  float h = normalize(vP).y * 0.5 + 0.5;',
+          '  vec3 top = vec3(0.004, 0.016, 0.07);',
+          '  vec3 mid = vec3(0.016, 0.07, 0.19);',
+          '  vec3 low = vec3(0.035, 0.13, 0.25);',
+          '  vec3 c = h > 0.55 ? mix(mid, top, smoothstep(0.55, 1.0, h)) : mix(low, mid, smoothstep(0.15, 0.55, h));',
+          '  gl_FragColor = vec4(c, 1.0);',
+          '}'
+        ].join('\n')
+      });
+      glScene.add(new THREE.Mesh(skyGeo, skyMat));
+
+      // starfield
+      var starN = 900, starPos = new Float32Array(starN * 3);
+      for (var j = 0; j < starN; j++) {
+        var sa = Math.random() * Math.PI * 2, sp2 = Math.acos(Math.random() * 0.95);
+        var sr = 30 + Math.random() * 6;
+        starPos.set([sr * Math.sin(sp2) * Math.cos(sa), sr * Math.cos(sp2) * 0.75 + 1, -Math.abs(sr * Math.sin(sp2) * Math.sin(sa)) - 4], j * 3);
+      }
+      var starGeo = new THREE.BufferGeometry();
+      starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+      var starPts = new THREE.Points(starGeo, new THREE.PointsMaterial({
+        color: '#cfe4ff', size: 0.09, sizeAttenuation: true, transparent: true, opacity: 0.85, fog: false, depthWrite: false
+      }));
+      glScene.add(starPts);
+
+      // moon (sprite glow + disc)
+      var glowTex = glGlowTexture();
+      var moonGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: '#dcebff', transparent: true, opacity: 0.55, depthWrite: false, fog: false }));
+      moonGlow.position.set(-7.5, 5.2, -16); moonGlow.scale.set(4.4, 4.4, 1);
+      glScene.add(moonGlow);
+      var moon = new THREE.Mesh(new THREE.CircleGeometry(0.55, 32),
+        new THREE.MeshBasicMaterial({ color: '#f4f8ff', fog: false }));
+      moon.position.copy(moonGlow.position);
+      glScene.add(moon);
+
+      // snow ground disc with warm light pool
+      var ground = new THREE.Mesh(new THREE.CircleGeometry(4.6, 48),
+        new THREE.MeshBasicMaterial({ map: glGroundTexture(), transparent: true, depthWrite: false }));
+      ground.rotation.x = -Math.PI / 2;
+      ground.position.y = -1.42;
+      glGroup.add(ground);
+
+      // distant pine silhouettes (instanced cones)
+      var pineGeo = new THREE.ConeGeometry(0.32, 1.5, 7);
+      var pineMat = new THREE.MeshStandardMaterial({ color: '#0a2142', roughness: 1 });
+      var pines = new THREE.InstancedMesh(pineGeo, pineMat, 44);
+      var dummy = new THREE.Object3D();
+      for (var pk = 0; pk < 44; pk++) {
+        var pang = Math.PI + (pk / 43 - 0.5) * 2.4 + (Math.random() - 0.5) * 0.12;
+        var prad = 5.2 + Math.random() * 3.4;
+        var pscale = 0.8 + Math.random() * 1.5;
+        dummy.position.set(Math.sin(pang) * prad, -1.42 + 0.72 * pscale, Math.cos(pang) * prad - 1.5);
+        dummy.scale.set(pscale, pscale, pscale);
+        dummy.rotation.y = Math.random() * 3;
+        dummy.updateMatrix();
+        pines.setMatrixAt(pk, dummy.matrix);
+      }
+      glScene.add(pines);
+
+      // trunk
+      var trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.085, 0.42, 12),
+        new THREE.MeshStandardMaterial({ color: '#5a3a22', roughness: 0.9 }));
+      trunk.position.y = -1.26;
+      glGroup.add(trunk);
+
+      // tree particles + golden garland
+      glPoints = glMakePoints(particles, false);
+      glUniforms = glPoints.userData.uniforms;
+      glGroup.add(glPoints);
+      glGarland = glMakePoints(garland, true);
+      glGarlandUniforms = glGarland.userData.uniforms;
+      glGroup.add(glGarland);
+
+      // ornament balls: glossy instanced spheres with real highlights
+      var ornGeo = new THREE.SphereGeometry(0.047, 20, 16);
+      var ornMat = new THREE.MeshStandardMaterial({ roughness: 0.16, metalness: 0.55, transparent: true });
+      glOrnMesh = new THREE.InstancedMesh(ornGeo, ornMat, ornaments.length);
+      glOrnData = ornaments.map(function (o) {
+        var a = Math.random() * Math.PI * 2, ph = Math.acos(2 * Math.random() - 1);
+        var r = 0.8 + Math.random() * 0.9;
+        return { o: o, nx: r * Math.sin(ph) * Math.cos(a), ny: r * Math.cos(ph) * 0.78, nz: r * Math.sin(ph) * Math.sin(a) };
+      });
+      glGroup.add(glOrnMesh);
+      updateGLThemeColorsOnly();
+
+      // gift boxes at the base (lit boxes + ribbons)
+      glGiftGroup = new THREE.Group();
+      GIFTS.forEach(function (gft, gi) {
+        var w = gft.w * 0.62, h = gft.h * 0.62, d = w * 0.82;
+        var boxMat = new THREE.MeshStandardMaterial({ color: gft.box, roughness: 0.42, metalness: 0.08, transparent: true });
+        var ribMat = new THREE.MeshStandardMaterial({ color: gft.rib, roughness: 0.3, metalness: 0.35, transparent: true });
+        var grp = new THREE.Group();
+        var body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), boxMat);
+        body.position.y = h / 2;
+        var lid = new THREE.Mesh(new THREE.BoxGeometry(w * 1.09, h * 0.24, d * 1.09), boxMat);
+        lid.position.y = h + h * 0.1;
+        var rib1 = new THREE.Mesh(new THREE.BoxGeometry(w * 0.2, h * 1.26, d * 1.12), ribMat);
+        rib1.position.y = h * 0.6;
+        var rib2 = new THREE.Mesh(new THREE.BoxGeometry(w * 1.12, h * 1.26, d * 0.2), ribMat);
+        rib2.position.y = h * 0.6;
+        grp.add(body); grp.add(lid); grp.add(rib1); grp.add(rib2);
+        var ang2 = -0.75 + gi * 0.38;
+        grp.position.set(Math.sin(ang2) * 1.18, -1.42, Math.cos(ang2) * 1.18);
+        grp.rotation.y = ang2 + 0.4;
+        grp.userData.mats = [boxMat, ribMat];
+        glGiftGroup.add(grp);
+      });
+      glGroup.add(glGiftGroup);
+
+      // extruded golden star on top + glow sprite
+      var starShape = new THREE.Shape();
+      for (var sk = 0; sk < 10; sk++) {
+        var srad = sk % 2 === 0 ? 0.17 : 0.078;
+        var sang = sk * Math.PI / 5 - Math.PI / 2;
+        if (sk === 0) starShape.moveTo(Math.cos(sang) * srad, Math.sin(sang) * srad);
+        else starShape.lineTo(Math.cos(sang) * srad, Math.sin(sang) * srad);
+      }
+      starShape.closePath();
+      var starGeo2 = new THREE.ExtrudeGeometry(starShape, { depth: 0.055, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.018, bevelSegments: 2 });
+      starGeo2.center();
+      glStar = new THREE.Mesh(starGeo2, new THREE.MeshStandardMaterial({
+        color: '#ffd76a', emissive: '#c98a1b', emissiveIntensity: 0.85,
+        roughness: 0.22, metalness: 0.75, transparent: true
+      }));
+      glStar.position.y = 1.34;
+      glGroup.add(glStar);
+      glStarGlow = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: glowTex, color: '#ffd76a', transparent: true, opacity: 0.85,
+        depthWrite: false, blending: THREE.AdditiveBlending
+      }));
+      glStarGlow.scale.set(1.15, 1.15, 1);
+      glStarGlow.position.copy(glStar.position);
+      glGroup.add(glStarGlow);
+
+      glOn = true;
+      document.body.classList.add('glOn');
+      glResize();
+      return true;
+    } catch (err) {
+      glOn = false;
+      var dead = document.getElementById('glScene');
+      if (dead) dead.remove();
+      return false;
+    }
+  }
+  function updateGLThemeColorsOnly() {
+    if (!glOrnMesh) return;
+    for (var k = 0; k < ornaments.length; k++) {
+      glOrnMesh.setColorAt(k, new THREE.Color(THEMES[themeIdx].lights[ornaments[k].ci]));
+    }
+    if (glOrnMesh.instanceColor) glOrnMesh.instanceColor.needsUpdate = true;
+  }
+
+  var glDummy = null;
+  function renderGL(t, dt) {
+    if (!glOn) return;
+    // adaptive quality: first drop pixel ratio, then particle count
+    var nowMs = performance.now();
+    if (frameAvg > 30 && nowMs - glLastDegrade > 2500 && glDegradeStep < 4) {
+      glLastDegrade = nowMs; glDegradeStep++;
+      if (glDegradeStep === 1 && glPixelRatio > 1.25) { glPixelRatio = 1.25; glRenderer.setPixelRatio(glPixelRatio); glResize(); }
+      else if (glDegradeStep === 2 && glPixelRatio > 1) { glPixelRatio = 1; glRenderer.setPixelRatio(glPixelRatio); glResize(); }
+      else { activeCount = Math.max(1500, (activeCount * 0.7) | 0); }
+      frameAvg = 18;
+    }
+    var portrait = H > W;
+    glGroup.position.x = portrait ? 0 : 0.22;
+    glGroup.position.y = portrait ? 0.18 : 0.05;
+    glGroup.rotation.y = rotY;
+    glGroup.rotation.x = tilt * 0.55;
+    var dist = clamp(5.7 / zoom, 2.7, 10);
+    if (portrait) dist *= 1.28;
+    glCamera.position.set(0, 0.25 + tilt * 1.1, dist);
+    glCamera.lookAt(glGroup.position.x * 0.6, 0.02, 0);
+
+    var mEase = morph * morph * (3 - 2 * morph);
+    glUniforms.uTime.value = t;
+    glUniforms.uMorph.value = mEase;
+    glPoints.geometry.setDrawRange(0, Math.min(activeCount, COUNT));
+    glGarlandUniforms.uTime.value = t;
+    glGarlandUniforms.uMorph.value = mEase;
+    glGarlandUniforms.uFade.value = Math.max(0, 1 - morph * 1.6);
+
+    // ornaments spread with morph, fade out
+    if (!glDummy) glDummy = new THREE.Object3D();
+    var breathe = 1 + Math.sin(t * 1.4) * 0.012;
+    for (var j = 0; j < glOrnData.length; j++) {
+      var d = glOrnData[j], o = d.o;
+      var tw = 0.85 + 0.15 * Math.sin(t * 2.1 + o.phase);
+      glDummy.position.set(
+        (o.x * breathe) + (d.nx - o.x) * mEase,
+        o.y + (d.ny - o.y) * mEase,
+        o.z + (d.nz - o.z) * mEase
+      );
+      var sc = o.size * tw * (1 - mEase * 0.35);
+      glDummy.scale.set(sc, sc, sc);
+      glDummy.rotation.set(0, 0, 0);
+      glDummy.updateMatrix();
+      glOrnMesh.setMatrixAt(j, glDummy.matrix);
+    }
+    glOrnMesh.instanceMatrix.needsUpdate = true;
+    glOrnMesh.material.opacity = Math.max(0, 1 - morph * 1.15);
+    glOrnMesh.visible = glOrnMesh.material.opacity > 0.02;
+
+    // gifts + star fade / lift with morph
+    var giftAlpha = Math.max(0, 1 - morph * 1.5);
+    glGiftGroup.visible = giftAlpha > 0.02;
+    glGiftGroup.children.forEach(function (grp) {
+      grp.userData.mats.forEach(function (m) { m.opacity = giftAlpha; });
+    });
+    glStar.position.y = 1.34 + morph * 0.55;
+    glStar.rotation.y = Math.sin(t * 0.7) * 0.5 + t * 0.12;
+    glStar.material.opacity = Math.max(0, 1 - morph * 0.8);
+    glStarGlow.position.copy(glStar.position);
+    var glowS = (1.05 + Math.sin(t * 2.2) * 0.16) * (1 - morph * 0.4);
+    glStarGlow.scale.set(glowS, glowS, 1);
+    glStarGlow.material.opacity = 0.85 * Math.max(0, 1 - morph * 0.75);
+
+    glRenderer.render(glScene, glCamera);
+  }
+  initGL();
+
   /* ---------- main render loop ---------- */
   var lastT = performance.now(), elapsed = 0;
   function frame(now) {
@@ -768,6 +1200,7 @@
     morph += (morphTarget - morph) * (gestureOn ? 0.055 : 0.045);
     if (Math.abs(morph - morphTarget) < 0.001) morph = morphTarget;
 
+    if (glOn) { ctx.clearRect(0, 0, W, H); renderGL(t, dt); } else {
     /* sky */
     var sky = ctx.createLinearGradient(0, 0, 0, H);
     sky.addColorStop(0, '#02061a'); sky.addColorStop(0.45, '#071633');
@@ -802,6 +1235,7 @@
     }
     ctx.restore();
 
+    }
     // shooting stars
     if (!reduceMotion && now > nextMeteor) {
       meteors.push({ x: W * (0.25 + Math.random() * 0.7), y: H * Math.random() * 0.3, vx: -(260 + Math.random() * 220), vy: 150 + Math.random() * 110, life: 0, ttl: 1.1 + Math.random() * 0.5 });
@@ -823,7 +1257,7 @@
     });
     ctx.restore();
 
-    if (hills) ctx.drawImage(hills, 0, 0, W, H);
+    if (!glOn && hills) ctx.drawImage(hills, 0, 0, W, H);
 
     /* tree geometry */
     var portrait = H > W;
@@ -834,6 +1268,7 @@
     var cosY = Math.cos(rotY), sinY = Math.sin(rotY);
     var cosX = Math.cos(tilt), sinX = Math.sin(tilt);
 
+    if (!glOn) {
     // warm light pool + reflection sheen on the snow
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
     var pool = ctx.createRadialGradient(cx, groundY, 4, cx, groundY, scale * 1.55);
@@ -937,6 +1372,7 @@
     drawStar(starPos.x, starPos.y, scale * 0.115 * (1 - morph * 0.35), Math.sin(t * 0.7) * 0.14, 1 - morph * 0.75, t);
 
     drawGifts(cx, groundY + scale * 0.10, scale, 1 - morph * 0.92);
+    }
 
     /* fireworks */
     ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
@@ -1456,7 +1892,7 @@
   function spawnStar() {
     if (!game || game.kind !== 'star' || !game.host) return;
     var id = Math.random().toString(36).slice(2, 8);
-    starTarget = { id: id, x: 0.14 + Math.random() * 0.72, y: 0.18 + Math.random() * 0.55 };
+    starTarget = { id: id, x: 0.32 + Math.random() * 0.40, y: 0.20 + Math.random() * 0.48 };
     starClaims = []; starResolving = false;
     broadcast({ type: 'star-spawn', starId: id, x: starTarget.x, y: starTarget.y });
     gTimer(function () { // unclaimed star expires, spawn the next one
